@@ -15,6 +15,8 @@ tool (``select``, ``merge_hdr``, ``plot_var``) expects one row per slice, so
   column groups with the same sub-columns as ``pfp`` (``('long1', 'trk',
   'len', ...)``). NaN when the slice has fewer tracks. Ranked by length only;
   this is not a muon/pion assignment.
+* ``reco_t``: reconstructed |t| [GeV^2] of the two longest tracks (:func:`add_reco_t`),
+  with ``long1``/``long2`` ``trk_contained`` and ``p_reco`` alongside.
 
 Track-like = ``trackScore > TRACK_SCORE`` with a fitted track (``trk.len > 0``
 and valid start/end), the same definition as the selection notebook.
@@ -39,7 +41,7 @@ from ...core.preprocess import (
 
 __all__ = [
     'TRACK_SCORE', 'SLICE_LEVELS', 'PFP_LEVEL', 'PFP_CUTS', 'in_high_yz', 'pfp_col', 'track_like',
-    'pfp_features', 'pfp_counts', 'pfp_selection', 'collapse_pfp',
+    'pfp_features', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
     'fix_bfm_flashtime_mcbnb', 'fix_bfm_flashtime_mchnl',
     'preprocess_mcbnb', 'preprocess_mchnl', 'preprocess_mcbnb_pfp', 'preprocess_mchnl_pfp',
     'preprocess_databnb', 'preprocess_dataoff',
@@ -86,6 +88,7 @@ PFP_CUTS = dict(
 )
 _TPC = dict(x=(-200.0, 200.0), y=(-200.0, 200.0), z=(0.0, 500.0))
 _M_PION = 0.13957
+_M_MUON = 0.105658
 # High y-z region (E-field distortions): z > 250 cm and y > 100 cm. The complement of
 # ``makedf.util.InFV(det="SBND_nohighyz")`` inside its x/z box (checked in tuning tests).
 HIGHYZ_Z_MIN, HIGHYZ_Y_MIN = 250.0, 100.0
@@ -223,6 +226,43 @@ def _add_track_derived(df: pd.DataFrame, name: str) -> pd.DataFrame:
     return df
 
 
+def _track_contained(g: pd.DataFrame, margin: float) -> pd.Series:
+    """Per-track containment of a ``long1``/``long2`` group: start and end more than ``margin``
+    inside the TPC and neither in the high y-z region (the flag behind ``n_uncontained``).
+    NaN when the slice has no such track."""
+    st, en = g.trk.start, g.trk.end
+    cont = (np.minimum(_edge_dist(st), _edge_dist(en)) > margin) & ~(in_high_yz(st) | in_high_yz(en))
+    return pd.Series(cont, index=g.index, dtype=float).where(g.trk.len.notna())
+
+
+def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margin']) -> pd.DataFrame:
+    """Reconstructed |t| of the two longest tracks, as for coherent pion production.
+
+    |t| = |sum p_T|^2 + (sum (E - p_z))^2 [GeV^2]: the neutrino along z with
+    E_nu = E_mu + E_pi (no nuclear recoil energy). ``long1`` takes the muon mass and
+    momentum hypothesis, ``long2`` the pion one, with no swap. Each track's momentum is
+    range-based if that track is contained (:func:`_track_contained`) and the forward MCS
+    fit otherwise; a missing or non-positive momentum gives NaN. Adds ``reco_t`` and, per
+    track group, ``trk_contained`` and ``p_reco`` (the momentum used, GeV).
+    """
+    E = 0.0
+    sum_px = sum_py = sum_pz = 0.0
+    for g, hyp, m in (('long1', 'muon', _M_MUON), ('long2', 'pion', _M_PION)):
+        grp = df[g]
+        cont = _track_contained(grp, contain_margin)
+        p = grp.trk.rangeP['p_' + hyp].astype(float).where(cont == 1, grp.trk.mcsP['fwdP_' + hyp].astype(float))
+        p = p.where(p > 0)
+        df[(g, 'trk_contained', '', '', '', '')] = cont.to_numpy()
+        df[(g, 'p_reco', '', '', '', '')] = p.to_numpy()
+        d = grp.trk.dir
+        E = E + np.sqrt(m ** 2 + p ** 2)
+        sum_px = sum_px + p * d.x.astype(float)
+        sum_py = sum_py + p * d.y.astype(float)
+        sum_pz = sum_pz + p * d.z.astype(float)
+    df[('reco_t', '', '', '', '', '')] = (sum_px ** 2 + sum_py ** 2 + (E - sum_pz) ** 2).to_numpy()
+    return df
+
+
 def _pfp_overrides(thresholds):
     """The :data:`PFP_CUTS` entries of a thresholds dict (other keys, e.g. ``open_angle_max``, ignored)."""
     return {k: v for k, v in (thresholds or {}).items() if k in PFP_CUTS}
@@ -255,6 +295,7 @@ def collapse_pfp(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFra
         out[(k, '', '', '', '', '')] = sel[k].reindex(out.index).to_numpy()
     for g in ('long1', 'long2'):
         out = _add_track_derived(out, g)
+    out = add_reco_t(out, {**PFP_CUTS, **_pfp_overrides(thresholds)}['contain_margin'])
     return _mark_applied(out, name)
 
 

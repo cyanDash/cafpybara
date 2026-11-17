@@ -14,7 +14,7 @@ from .analysis import signal_categories, signal_dict
 
 __all__ = ['cutflow', 'scan_cut', 'eff_purity_flow', 'split_table']
 
-_NU_BKG = [signal_dict[k] for k in ("NC", "CCQE", "CC2p2h", "CCRES", "CCDIS", "CCother")]
+_NU_BKG = [signal_dict[k] for k in ("NC", "CCQE", "CC2p2h", "CCRES", "CCDIS", "CCCOH", "CCother")]
 
 
 def _hnl_signal(df):

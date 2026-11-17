@@ -20,7 +20,10 @@ DEFAULTS = {
     "pfp.trk.dir.x": 0.0, "pfp.trk.dir.y": 0.0, "pfp.trk.dir.z": 1.0,
     "pfp.trk.chi2pid.I2.pid_ndof": 50, "pfp.trk.chi2pid.I2.chi2_muon": 5.0,
     "pfp.trk.chi2pid.I2.chi2_proton": 120.0,
-    "pfp.trk.rangeP.p_pion": 0.5, "pfp.shw.bestplane_energy": -5.0,
+    "pfp.trk.chi2pid.I2.chi2_pion": 5.0,
+    "pfp.trk.rangeP.p_pion": 0.5, "pfp.trk.rangeP.p_muon": 0.5,
+    "pfp.trk.mcsP.fwdP_muon": 0.5, "pfp.trk.mcsP.fwdP_pion": 0.5,
+    "pfp.shw.bestplane_energy": -5.0,
 }
 VERTEX = (50.0, 0.0, 100.0)
 

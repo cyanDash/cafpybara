@@ -30,7 +30,8 @@ signal_categories = {
     "CC2p2h":    {"value": 2,  "label": "CC 2p2h",                       "color": "#59B3E6"},
     "CCRES":     {"value": 3,  "label": "CC RES",                        "color": "#009980"},
     "CCDIS":     {"value": 4,  "label": "CC DIS",                        "color": "#CC4D00"},
-    "CCother":   {"value": 5,  "label": "CC COH / other",                "color": "#CC99B3"},
+    "CCCOH":     {"value": 11, "label": "CC COH",                        "color": "#B30059"},
+    "CCother":   {"value": 5,  "label": "CC other",                      "color": "#CC99B3"},
     "offbeam":   {"value": 9,  "label": "Offbeam",                       "color": "#D0D2D4"},
     "hnl":       {"value": 0,  "label": "HNL",                           "color": "#000000"},
     "hnlcosmic": {"value": 10, "label": "HNL cosmic",                    "color": "#131E29"},
@@ -82,6 +83,7 @@ def define_signal(indf: pd.DataFrame) -> pd.DataFrame:
     signal[cc & (mode == 10)] = signal_dict["CC2p2h"]
     signal[cc & (mode == 1)] = signal_dict["CCRES"]
     signal[cc & (mode == 2)] = signal_dict["CCDIS"]
+    signal[cc & (mode == 3)] = signal_dict["CCCOH"]
     indf["signal"] = signal
     return indf
 
