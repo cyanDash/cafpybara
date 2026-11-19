@@ -1,0 +1,104 @@
+"""Mu/pi and proton PID BDTs (Luis Pelegrina's cc1pi models, see ``models/README.md``) for the hnl_mupi frames.
+
+The hit-level inputs come from the cafpyana ``hnl_pidfeat`` config (``make_pidfeatdf``): one row per track-like PFP of the preselected
+slices. :func:`attach_pidfeat` joins them to the ``long1``/``long2`` tracks of a loaded slice frame on the event keys, the slice index
+and the PFP index (never on ``__ntuple``: the frames are merges of several jobs), and :func:`add_bdt_scores` adds the BDT scores.
+"""
+from __future__ import annotations
+
+import pickle
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from ...core.io import load_dfs
+
+__all__ = ['MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores']
+
+MODEL_DIR = Path(__file__).with_name("models")
+MODELS = {"mupi": "bdtg_model_muon_pion_recalo.pkl",
+          "mupi_gen1": "bdtg_model_muon_pion_gen1_recalo.pkl",
+          "proton": "bdtg_model_proton_recalo.pkl"}
+# input names (columns of the attached ``pidfeat`` group), in the order the models were trained with
+MUPI_INPUTS = ["chi2_muon", "chi2_proton", "chi2_exp_pol", "scatter_angle_ratio", "max_daughter_hits"]
+PROTON_INPUTS = ["chi2_muon", "chi2_proton", "chi2_exp_pol", "frac50"]
+_FEATURES = ["chi2_muon", "chi2_proton", "chi2_exp_pol", "frac50", "scatter_angle_ratio", "max_daughter_hits", "nhit"]
+_FEAT_COLS = {"chi2_muon": ("pfp", "trk", "chi2pid", "best", "chi2_muon", ""), "chi2_proton": ("pfp", "trk", "chi2pid", "best", "chi2_proton", ""),
+              "chi2_exp_pol": ("pfp", "trk", "chi2_exp_pol", "", "", ""), "frac50": ("pfp", "trk", "frac50", "", "", ""),
+              "scatter_angle_ratio": ("pfp", "scatter_angle_ratio", "", "", "", ""), "max_daughter_hits": ("pfp", "max_daughter_hits", "", "", "", ""),
+              "nhit": ("pfp", "nhit", "", "", "", "")}
+_KEY = ["slc", "pfp"]
+
+
+def load_model(name: str):
+    """The pickled sklearn pipeline of ``MODELS[name]``."""
+    with open(MODEL_DIR / MODELS[name], "rb") as f:
+        return pickle.load(f)
+
+
+def bdt_score(X: pd.DataFrame, model, default: float = -999.0) -> np.ndarray:
+    """Raw ``decision_function`` of ``model`` on the rows of ``X`` (columns in the training order); ``default`` where an input is NaN or negative
+    (the ``add_bdt_score`` rule of Luis's make_cc1pidf)."""
+    v = X.to_numpy(float)
+    ok = np.isfinite(v).all(axis=1) & (v >= 0).all(axis=1)
+    out = np.full(len(X), default)
+    if ok.any():
+        out[ok] = model.decision_function(v[ok])
+    return out
+
+
+def load_pidfeat(file: str, keys=("run", "subrun", "evt")):
+    """Feature frame of a ``hnl_pidfeat`` .df, flat: ``keys``, ``slc``, ``pfp`` and the feature columns, one row per track-like PFP."""
+    t = load_dfs(file, ["pidfeat", "hdr"])
+    f, h = t["pidfeat"], t["hdr"]
+    out = pd.DataFrame({"__ntuple": f.index.get_level_values(0), "entry": f.index.get_level_values(1),
+                        "slc": f.index.get_level_values(2), "pfp": f.index.get_level_values(3)})
+    for n in _FEATURES:
+        out[n] = f[_FEAT_COLS[n]].to_numpy(float)
+    hk = h[list(keys)].reset_index()
+    out = out.merge(hk[["__ntuple", "entry", *keys]], on=["__ntuple", "entry"], how="left", validate="many_to_one")
+    dup = out.duplicated([*keys, *_KEY]).sum()
+    assert dup == 0, f"{dup} duplicated ({', '.join(keys)}, slice, pfp) rows: the keys do not identify a PFP"
+    return out.drop(columns=["__ntuple", "entry"])
+
+
+def attach_pidfeat(df: pd.DataFrame, feat: pd.DataFrame, keys=("run", "subrun", "evt"), base_hdr: pd.DataFrame | None = None,
+                   groups=("long1", "long2")) -> pd.DataFrame:
+    """Add ``(g, 'pidfeat', <name>)`` columns for each track group ``g`` of the slice frame ``df`` (adds nothing for tracks without a feature row).
+
+    ``keys``: the event keys present in ``feat``. BNB and data: ``run, subrun, evt`` are columns of ``df``. HNL: the keys are not in ``df``
+    (``--fix-subrun``): pass ``base_hdr`` = ``load_dfs(file, ['hdr'])['hdr']`` of the frame and ``keys=('cluster', 'proc', 'evt')``.
+    Prints the fraction of the tracks that found their features.
+    """
+    ev = df.index.droplevel(list(range(2, df.index.nlevels)))
+    if base_hdr is None:
+        kv = {k: df[(k, "", "", "", "", "")].to_numpy().ravel() for k in keys}
+    else:
+        h = base_hdr[list(keys)].reindex(ev)
+        kv = {k: h[k].to_numpy() for k in keys}
+    slc = df.index.get_level_values(2).to_numpy()
+    fk = feat.set_index([*keys, *_KEY])
+    for g in groups:
+        tid = df[(g, "tindex", "", "", "", "")].to_numpy(float)
+        ok = np.isfinite(tid)
+        q = pd.MultiIndex.from_arrays([*[np.asarray(kv[k])[ok].astype(feat[k].dtype) for k in keys], slc[ok], tid[ok].astype(int)])
+        vals = fk[_FEATURES].reindex(q)
+        for n in _FEATURES:
+            col = np.full(len(df), np.nan)
+            col[ok] = vals[n].to_numpy()
+            df[(g, "pidfeat", n, "", "", "")] = col
+        found = np.isfinite(df[(g, "pidfeat", "nhit", "", "", "")].to_numpy())
+        print(f"pidfeat {g}: {found[ok].sum()}/{ok.sum()} tracks found their features ({100 * found[ok].mean():.1f}%)")
+    return df
+
+
+def add_bdt_scores(df: pd.DataFrame, groups=("long1", "long2"), models=("mupi", "mupi_gen1", "proton")) -> pd.DataFrame:
+    """Add ``(g, 'bdt', <model>)``: the raw BDT score of each track (muon-like / MIP-like high), -999 where an input is missing."""
+    for name in models:
+        m = load_model(name)
+        names = PROTON_INPUTS if name == "proton" else MUPI_INPUTS
+        for g in groups:
+            X = pd.DataFrame({n: df[(g, "pidfeat", n, "", "", "")].to_numpy(float) for n in names})
+            df[(g, "bdt", name, "", "", "")] = bdt_score(X, m)
+    return df
