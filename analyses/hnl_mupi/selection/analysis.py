@@ -7,7 +7,7 @@ Truth is used only to colour plots and tune thresholds; every cut in
 import numpy as np
 import pandas as pd
 
-from ...core.classes import CutSpec
+from ....core.classes import CutSpec
 
 __all__ = [
     'signal_categories', 'signal_dict', 'background_categories', 'hnl_categories',
@@ -50,7 +50,7 @@ HNL_DISPLAY_SCALE = {300: 1, 365: 1}
 
 def hnl_label(mass, simU, scale=1.0):
     """Legend label for an HNL line drawn at ``scale`` times the simulated rate."""
-    from ...core.utils import sci_notation
+    from ....core.utils import sci_notation
     return (f"{mass} MeV HNL " + r"$\mu\pi$" + "\n"
             + r"|U$_{\mu 4}$|$^2$ = " + str(sci_notation(simU * np.sqrt(scale), 2, 2)))
 

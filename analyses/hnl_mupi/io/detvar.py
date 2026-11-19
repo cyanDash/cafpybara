@@ -6,7 +6,7 @@ same :func:`~.preprocess.preprocess_mcbnb` PFP->slice collapse as the nominal
 BNB frame applies.
 """
 
-from . import preprocess
+from ..selection import preprocess
 
 SLC_KEY = "rec"
 

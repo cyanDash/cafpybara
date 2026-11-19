@@ -40,9 +40,9 @@ import numpy as np
 import pandas as pd
 import pyhf
 
-from ...core.funcs import get_total_cov
-from ...core.physics import integrated_flux
-from ...core.pyhf_helpers import make_model_stats_only
+from ....core.funcs import get_total_cov
+from ....core.physics import integrated_flux
+from ....core.pyhf_helpers import make_model_stats_only
 
 __all__ = ['cov_modes', 'hist_with_err', 'syst_errors', 'pyhf_input_dict', 'save_pyhf_inputs', 'load_pyhf_inputs',
            'upper_limit_mu', 'u2_limit', 'sensitivity_table']

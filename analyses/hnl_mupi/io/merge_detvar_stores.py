@@ -1,6 +1,6 @@
 """Merge detvar stores built from disjoint file batches into one store.
 
-usage: python -m cafpybara.analyses.hnl_mupi.merge_detvar_stores OUT.h5 IN1.h5 IN2.h5 [...]
+usage: python -m cafpybara.analyses.hnl_mupi.io.merge_detvar_stores OUT.h5 IN1.h5 IN2.h5 [...]
 
 Every input must have the same groups and cv_keys (same detvar.py wiring) and
 be preprocess-only (no cuts_signature). Batch b gets file_idx=b on every cv/dv

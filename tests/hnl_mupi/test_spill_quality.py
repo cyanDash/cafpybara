@@ -1,5 +1,5 @@
 import numpy as np, pandas as pd
-from cafpybara.analyses.hnl_mupi.spill_quality import good_fom, spill_quality
+from cafpybara.analyses.hnl_mupi.io.spill_quality import good_fom, spill_quality
 
 
 def _spills(foms, t0=1000):

@@ -27,18 +27,10 @@ from ...core.funcs import *
 from ...core.preprocess import *
 from ...core.detvar import *
 
-from . import config
-from . import detvar
-from .analysis import *
-from .preprocess import *
 from .selection import *
 from .io import *
-from .plotting import *
+from .io import config, detvar
+from .plots import *
 from .funcs import *
-from .sensitivity import *
-from .thresholds import *
-from .tuning import *
-from .survivors import *
-from .pid_bdt import *
-from .tle_energy import *
-from .recalo import *
+from .pid import *
+from .pid import calo_hits, pid_bdt, recalo, tle_energy

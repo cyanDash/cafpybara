@@ -14,8 +14,8 @@ through ``sensitivity.pyhf_input_dict(..., systs=systs_input(...))``.
 """
 
 from ...core.classes import SystematicsInput
-from . import config
-from .analysis import DEFAULT_CUTS, define_signal
+from .io import config
+from .selection.analysis import DEFAULT_CUTS, define_signal
 
 __all__ = ['DEFAULT_UNCERTAINTY_KEYS', 'systs_input']
 

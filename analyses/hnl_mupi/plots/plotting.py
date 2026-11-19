@@ -14,10 +14,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 
-from ...core import plotting as _core_plotting
-from ...core.physics import pdg_categories as _pdg_categories, mode_categories as _mode_categories
-from ...core.utils import get_hist1d
-from .analysis import background_categories, hnl_categories, signal_categories, signal_dict
+from ....core import plotting as _core_plotting
+from ....core.physics import pdg_categories as _pdg_categories, mode_categories as _mode_categories
+from ....core.utils import get_hist1d
+from ..selection.analysis import background_categories, hnl_categories, signal_categories, signal_dict
 
 __all__ = ['annotate_sbnd', 'plot_var', 'plot_mc_hnl', 'plot_mc_hnl_data', 'valid_rows', 'auto_bins',
            'stack_categories', 'plot_cut_progression']
@@ -244,7 +244,7 @@ def plot_cut_progression(flow, metric, ylabel, labels=None, log_y=False, note=No
                          xlabels=None, ls="-", marker="o", label_suffix=""):
     """One line per signal sample of ``flow[f"{metric} {k}"]`` against the cut stage.
 
-    ``flow`` is the frame of :func:`~cafpybara.analyses.hnl_mupi.selection.eff_purity_flow`;
+    ``flow`` is the frame of :func:`~cafpybara.analyses.hnl_mupi.selection.cuts.eff_purity_flow`;
     ``labels`` maps a signal key (``"m300"``) to its legend label (default: the key).
     The x axis is the cumulative cut sequence, its first point the preselection. Rows with
     ``branch = True`` (contained / uncontained split) are drawn as open diamonds forking from

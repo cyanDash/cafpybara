@@ -4,7 +4,7 @@ Format, one ``key = value`` per line, ``#`` starts a comment::
 
     min_len = 3.0      # trk_quality: track length > this [cm]
 
-Keys are the :data:`~cafpybara.analyses.hnl_mupi.preprocess.PFP_CUTS` keys plus
+Keys are the :data:`~cafpybara.analyses.hnl_mupi.selection.preprocess.PFP_CUTS` keys plus
 ``open_angle_max`` (the ``open_angle`` cut interval). :mod:`tuning` writes the
 file from the FOM scans; the loaders read it::
 

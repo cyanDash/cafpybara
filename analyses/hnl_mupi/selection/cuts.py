@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ...core.selection import select
+from ....core.selection import select
 from .analysis import signal_categories, signal_dict
 
 __all__ = ['cutflow', 'scan_cut', 'eff_purity_flow', 'split_table']
@@ -32,7 +32,7 @@ def cutflow(frames: dict, cuts, bkg: str = "bnb", weights: dict | None = None) -
     For ``bkg``: weighted count per background category and in total. For every
     other sample: the number of HNL-matched slices and the efficiency relative
     to the first row (the cafpyana preselection). When the HNL frame has
-    ``weights_mc`` (see :func:`~cafpybara.analyses.hnl_mupi.io.load_mchnl`), also
+    ``weights_mc`` (see :func:`~cafpybara.analyses.hnl_mupi.io.loaders.load_mchnl`), also
     the expected HNL-matched slices, ``sum(weights_mc) * weights[k]`` (pass
     ``weights[k] = target_pot / hnl_pot``), and the rate-weighted efficiency.
     """

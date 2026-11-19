@@ -1,6 +1,6 @@
 """Tune the track-cut thresholds with a Punzi figure of merit, and save them.
 
-The thresholds of :data:`~cafpybara.analyses.hnl_mupi.preprocess.PFP_CUTS` are
+The thresholds of :data:`~cafpybara.analyses.hnl_mupi.selection.preprocess.PFP_CUTS` are
 applied to every PFP of a slice, so they cannot be changed on the collapsed
 slice frames. Tuning therefore works on the PFP-level frames loaded with
 ``preprocess_mcbnb_pfp`` / ``preprocess_mchnl_pfp`` (one row per PFP, the slice
@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from ...core.selection import _mask
+from ....core.selection import _mask
 from .analysis import signal_dict, track_cuts
 from .preprocess import PFP_CUTS, PFP_LEVEL, pfp_counts, pfp_features
 
@@ -203,7 +203,7 @@ def plot_param(sc: Scan, table: pd.DataFrame, thr: dict, bnb: TuneSample, hnl: d
     right axis, the slice-level FOM of the scan (what the threshold is set
     from), with the chosen value marked.
     """
-    from .plotting import plot_mc_hnl
+    from ..plots.plotting import plot_mc_hnl
     mc = candidates(bnb, thr, sc, hnl=False, containment_last=containment_last)
     hs = candidates(hnl[ref_mass], thr, sc, hnl=True, containment_last=containment_last)
     fig, ax, ax_fom, _, _ = plot_mc_hnl(mc, hs, "x", sc.bins, scale_nu=1.0, scale_hnl=1.0,
@@ -233,7 +233,7 @@ def plot_param_hist(sc: Scan, thr: dict, bnb: TuneSample, hnl: dict, ref_mass, s
     PFPs that are *not* Michel-like. No title (slide convention).
     """
     from matplotlib import transforms
-    from .plotting import plot_mc_hnl
+    from ..plots.plotting import plot_mc_hnl
     mc = candidates(bnb, thr, sc, hnl=False, containment_last=containment_last)
     hs = candidates(hnl[ref_mass], thr, sc, hnl=True, containment_last=containment_last)
     fig, ax, _, _ = plot_mc_hnl(mc, hs, "x", sc.bins, scale_nu=1.0, scale_hnl=1.0,

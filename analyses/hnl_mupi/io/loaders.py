@@ -22,11 +22,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ...core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
+from ....core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
                         load_mevprtl as _core_load_mevprtl, load_dfs, get_n_split)
-from ...core.selection import select
-from .analysis import define_signal, define_signal_hnl, signal_dict
-from .preprocess import preprocess_mcbnb, preprocess_mchnl, preprocess_databnb, preprocess_dataoff
+from ....core.selection import select
+from ..selection.analysis import define_signal, define_signal_hnl, signal_dict
+from ..selection.preprocess import preprocess_mcbnb, preprocess_mchnl, preprocess_databnb, preprocess_dataoff
 
 __all__ = ['load_mc', 'load_mchnl', 'load_data']
 

@@ -4,8 +4,8 @@ import pandas as pd
 import pytest
 
 from cafpybara.core.classes import CutSpec
-from cafpybara.analyses.hnl_mupi.analysis import signal_dict
-from cafpybara.analyses.hnl_mupi.selection import eff_purity_flow
+from cafpybara.analyses.hnl_mupi.selection.analysis import signal_dict
+from cafpybara.analyses.hnl_mupi.selection.cuts import eff_purity_flow
 
 CUTS = [CutSpec("x_gt_1", accessor=lambda df: df.x, min=1.0, label="x > 1"),
         CutSpec("x_gt_2", accessor=lambda df: df.x, min=2.0, label="x > 2")]
@@ -37,7 +37,7 @@ def test_efficiency_and_purity_are_cumulative_and_weighted():
 
 
 def test_track_cuts_containment_last():
-    from cafpybara.analyses.hnl_mupi.analysis import track_cuts
+    from cafpybara.analyses.hnl_mupi.selection.analysis import track_cuts
     default = [c.name for c in track_cuts(30.0)]
     last = [c.name for c in track_cuts(30.0, containment_last=True)]
     assert last[-1] == "contained" and sorted(last) == sorted(default)
@@ -59,7 +59,7 @@ def test_eff_purity_flow_split_branches():
 
 
 def test_split_table_categories_and_combination():
-    from cafpybara.analyses.hnl_mupi.selection import split_table
+    from cafpybara.analyses.hnl_mupi.selection.cuts import split_table
     cuts = [CutSpec("x_gt_1", accessor=lambda df: df.x, min=1.0, label="x > 1")]
     hnl = toy([0.5, 2, 2, 2], signal_dict["hnl"], w=[1, 1, 2, 3]).assign(n_uncontained=[0, 0, 1, 1])
     bnb = toy([0.5, 2, 2, 2, 2, 2], signal_dict["cosmic"]).assign(n_uncontained=[0, 0, 0, 1, 1, 1])

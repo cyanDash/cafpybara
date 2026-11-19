@@ -4,8 +4,8 @@ import pandas as pd
 import pytest
 
 from frames import frame, col
-import cafpybara.analyses.hnl_mupi.preprocess as pp
-from cafpybara.analyses.hnl_mupi.analysis import define_signal, signal_dict
+import cafpybara.analyses.hnl_mupi.selection.preprocess as pp
+from cafpybara.analyses.hnl_mupi.selection.analysis import define_signal, signal_dict
 
 M_MU, M_PI = 0.105658, 0.13957
 

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from frames import frame, neutrino_pfp
-import cafpybara.analyses.hnl_mupi.preprocess as pp
+import cafpybara.analyses.hnl_mupi.selection.preprocess as pp
 
 
 def counts(*daughters, **over):

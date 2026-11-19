@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 import cafpybara.analyses.hnl_mupi as ana
-from cafpybara.analyses.hnl_mupi.sensitivity import cov_modes
+from cafpybara.analyses.hnl_mupi.plots.sensitivity import cov_modes
 
 
 def _dicts(b, s, mc, cov):
