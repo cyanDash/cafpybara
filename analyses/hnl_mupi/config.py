@@ -22,8 +22,8 @@ BNB_FILE = DF_DIR + "/bnb/hnl_mupi_bnb60k_savepfp.df"
 # the MCP2025C Fall25 in-time off-beam+light) is the default: the per-period timing constants in
 # core/timing_calibration.py cover Run 1 only. Run 3 (fixed-dev, ~5e18 POT, Oct 2026) has no calibration yet:
 # preprocess_databnb drops every slice.
-DATA_BNB_FILE = DF_DIR + "/data_run1/hnl_mupi_run1_bnb_savepfp.df"
-DATA_OFFBEAM_FILE = DF_DIR + "/data_run1/hnl_mupi_run1_offbeam_savepfp.df"
+DATA_BNB_FILE = DF_DIR + "/data_run1_spill/hnl_mupi_run1_beam_spill_savepfp.df"
+DATA_OFFBEAM_FILE = DF_DIR + "/data_run1_spill/hnl_mupi_run1_offbeam_spill_savepfp.df"
 DATA_RUN3_BNB_FILE = DF_DIR + "/data_run3/hnl_mupi_data_bnb_savepfp.df"
 DATA_RUN3_OFFBEAM_FILE = DF_DIR + "/data_run3/hnl_mupi_data_offbeam_savepfp.df"
 # Fraction of off-beam gates that are not cosmic-only (beam-on cosmic fraction correction), as in hnlpi0/nuecc.

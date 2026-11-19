@@ -24,10 +24,36 @@ import pandas as pd
 
 from ...core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
                         load_mevprtl as _core_load_mevprtl, load_dfs, get_n_split)
+from ...core.selection import select
 from .analysis import define_signal, define_signal_hnl, signal_dict
 from .preprocess import preprocess_mcbnb, preprocess_mchnl, preprocess_databnb, preprocess_dataoff
 
 __all__ = ['load_mc', 'load_mchnl', 'load_data']
+
+
+def _apply_spill_quality(file, df, pot, ngates, onbeam):
+    """On-beam: drop events of bad beam spills and short runs, renormalise POT and gates to the good spills.
+
+    Needs a frame made with the cafpyana ``hnl_data_savepfp_spill`` config (``pot`` with FOM, ``trigger``).
+    Off-beam: returned unchanged (no beam-spill table; the run-duration cut would drop the whole sparse
+    off-beam sample). See :mod:`.spill_quality`.
+    """
+    from . import spill_quality as sq
+    if not onbeam:
+        print("spill quality (off-beam): nothing applied (no beam-spill table; run-duration cut not meaningful)")
+        return df, pot, ngates
+    t = load_dfs(file, ['hdr', 'pot', 'trigger'])
+    hdr, spills, trig = t['hdr'], t['pot'], t['trigger']
+    if 'FOM' not in spills.columns:
+        raise ValueError(f"{file}: no FOM in the pot table; re-make it with the hnl_data_savepfp_spill config")
+    keep, info = sq.spill_quality(trig, spills, hdr=hdr)
+    pot = pot * info['pot_good'] / float(spills['TOR875'].sum())
+    ngates = ngates * info['n_spills_good'] / info['n_spills']
+    ev = df.index.droplevel(list(range(2, df.index.nlevels)))
+    mask = keep.reindex(ev).fillna(False).to_numpy(dtype=bool)
+    print(f"spill quality (on-beam): kept {info['n_events_kept']}/{info['n_events']} events, "
+          f"{int(mask.sum())}/{len(df)} rows; short runs {info['short_runs']}")
+    return df[mask], pot, ngates
 
 REC_KEY = "rec"
 WEIGHT_COL = ("weights_mc", "", "", "", "", "")
@@ -100,7 +126,8 @@ def load_mchnl(file: str, cuts=None, max_events: int | None = None,
     return df, pot * _kept_fraction(file, max_events, last_kept), info
 
 
-def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, **kwargs):
+def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spill_quality: bool = True,
+              **kwargs):
     """Load a data ``*_savepfp`` frame (``hnl_data_savepfp``): on-beam BNB or off-beam+light.
 
     ``preprocess_fn`` defaults to :func:`~.preprocess.preprocess_databnb` (on-beam)
@@ -110,5 +137,10 @@ def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, **k
     """
     if preprocess_fn is None:
         preprocess_fn = preprocess_databnb if onbeam else preprocess_dataoff
-    return _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
-                           cuts=cuts, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
+    if not spill_quality:
+        return _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
+                               cuts=cuts, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
+    df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
+                                      cuts=None, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
+    df, pot, ngates = _apply_spill_quality(file, df, pot, ngates, onbeam)
+    return (select(df, cuts=cuts) if cuts is not None else df), pot, ngates
