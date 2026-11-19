@@ -241,7 +241,7 @@ def plot_mc_hnl_data(mc_df, hnl_df, data_df, var, bins, scale_nu=1.0, scale_hnl=
 
 
 def plot_cut_progression(flow, metric, ylabel, labels=None, log_y=False, note=None, savefig=None, ax=None,
-                         xlabels=None):
+                         xlabels=None, ls="-", marker="o", label_suffix=""):
     """One line per signal sample of ``flow[f"{metric} {k}"]`` against the cut stage.
 
     ``flow`` is the frame of :func:`~cafpybara.analyses.hnl_mupi.selection.eff_purity_flow`;
@@ -252,6 +252,8 @@ def plot_cut_progression(flow, metric, ylabel, labels=None, log_y=False, note=No
     ``xlabels`` overrides the tick labels (default ``flow["cut"]``), e.g. labels without
     per-mass threshold values when ``flow`` joins several masses.
     ``note`` (e.g. the POT) is written in the upper-left corner. No title (slide plots).
+    Pass ``ax`` of an earlier call with ``ls``, ``marker`` and ``label_suffix`` to overlay a second
+    metric (e.g. signal and background efficiency on one axis).
     Returns ``(fig, ax)``.
     """
     keys = [c[len(metric) + 1:] for c in flow.columns if c.startswith(metric + " ")]
@@ -266,10 +268,10 @@ def plot_cut_progression(flow, metric, ylabel, labels=None, log_y=False, note=No
     for i, k in enumerate(keys):
         y = flow[f"{metric} {k}"].to_numpy(float)
         col = _PROGRESSION_COLORS[i % len(_PROGRESSION_COLORS)]
-        ax.plot(x[main], y[main], marker="o", ms=5, lw=1.8, color=col, label=labels.get(k, k))
+        ax.plot(x[main], y[main], marker=marker, ms=5, lw=1.8, ls=ls, color=col, label=labels.get(k, k) + label_suffix)
         for j in np.flatnonzero(branch):        # split branches fork from the last main point
             ax.plot([x[main[-1]], x[j]], [y[main[-1]], y[j]], ls="--", lw=1.2, color=col)
-            ax.plot(x[j], y[j], marker="D", ms=6, color=col, mfc="white", mew=1.5)
+            ax.plot(x[j], y[j], marker="D" if marker == "o" else "s", ms=6, color=col, mfc="white", mew=1.5)
     if branch.any():
         ax.axvspan(x[branch].min() - 0.5, x[branch].max() + 0.5, color="0.92", zorder=0)
     ax.set_xticks(x)

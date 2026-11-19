@@ -38,3 +38,4 @@ from .funcs import *
 from .sensitivity import *
 from .thresholds import *
 from .tuning import *
+from .survivors import *

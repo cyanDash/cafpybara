@@ -32,7 +32,7 @@ from ...core.selection import _mask
 from .analysis import signal_dict, track_cuts
 from .preprocess import PFP_CUTS, PFP_LEVEL, pfp_counts, pfp_features
 
-__all__ = ['Scan', 'SCANS', 'TuneSample', 'make_sample', 'tune', 'candidates', 'plot_param']
+__all__ = ['Scan', 'SCANS', 'TuneSample', 'make_sample', 'tune', 'candidates', 'plot_param', 'plot_param_hist']
 
 
 @dataclass
@@ -218,6 +218,34 @@ def plot_param(sc: Scan, table: pd.DataFrame, thr: dict, bnb: TuneSample, hnl: d
     ax_fom.axvline(ch, color="red", lw=2, label=f"chosen {ch:g}")
     ax_fom.legend(fontsize="small", frameon=False, loc="upper left")
     ax2.legend(fontsize="small", frameon=False, loc="upper right")
+    if savefig:
+        fig.savefig(savefig, bbox_inches="tight")
+    return fig
+
+
+def plot_param_hist(sc: Scan, thr: dict, bnb: TuneSample, hnl: dict, ref_mass, savefig: str = "",
+                    containment_last: bool = False):
+    """Histogram of the scanned variable only (no FOM strip), as in :func:`plot_param`.
+
+    A red vertical line marks ``thr[sc.param]``; a horizontal arrow from it points to the side
+    the PFPs are kept on: right (keep > x) when a larger threshold tightens the cut
+    (``sc.tighter_up``), left (keep < x) otherwise. For the Michel veto the arrow marks the
+    PFPs that are *not* Michel-like. No title (slide convention).
+    """
+    from matplotlib import transforms
+    from .plotting import plot_mc_hnl
+    mc = candidates(bnb, thr, sc, hnl=False, containment_last=containment_last)
+    hs = candidates(hnl[ref_mass], thr, sc, hnl=True, containment_last=containment_last)
+    fig, ax, _, _ = plot_mc_hnl(mc, hs, "x", sc.bins, scale_nu=1.0, scale_hnl=1.0,
+                                hnl_label=f"m{ref_mass} HNL", log_y=True, xlabel=sc.label, title="")
+    ax.set_title("")
+    x = float(thr[sc.param])
+    ax.axvline(x, color="red", lw=2)
+    lo, hi = ax.get_xlim()
+    d = (1 if sc.tighter_up else -1) * 0.12 * (hi - lo)
+    tr = transforms.blended_transform_factory(ax.transData, ax.transAxes)
+    ax.annotate("", xy=(x + d, 0.9), xytext=(x, 0.9), xycoords=tr, textcoords=tr,
+                arrowprops=dict(arrowstyle="-|>", color="red", lw=2))
     if savefig:
         fig.savefig(savefig, bbox_inches="tight")
     return fig

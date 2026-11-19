@@ -115,8 +115,11 @@ def eff_purity_flow(signal: dict, background: dict, cuts, sig_scale: dict, bkg_s
 
     Returns one row per stage, with ``B`` (and ``B <label>`` per background frame) and,
     per signal label ``k``: ``S k`` (expected signal slices), ``eff k`` (``S`` over its
-    preselection value), ``purity k`` = ``S / (S + B)`` and ``ssb_rel k`` = ``S/sqrt(B)``
-    over its preselection value. Purity depends on the HNL coupling the weights were made
+    preselection value: selected HNL-matched slices over those at the end of the preselection,
+    i.e. reconstructed as neutrinos), ``purity k`` = ``S / (S + B)`` and ``ssb_rel k`` = ``S/sqrt(B)``
+    over its preselection value. ``bkg_eff`` (and ``bkg_eff <label>`` per background frame) is the
+    background analogue: weighted background slices after the cut over those at the preselection.
+    Purity depends on the HNL coupling the weights were made
     at (rate ~ |U|^4); efficiency and ``ssb_rel`` do not.
 
     ``split=True`` (the last cut must be ``contained``, see ``track_cuts(containment_last=True)``):
@@ -143,10 +146,13 @@ def eff_purity_flow(signal: dict, background: dict, cuts, sig_scale: dict, bkg_s
     rows = []
     for stage, label in labels.items():
         b_each = {k: _hnl_weights(st[stage]).sum() * bkg_scale for k, st in bkg_st.items()}
-        b0 = sum(_hnl_weights(st["preselection"]).sum() for st in bkg_st.values()) * bkg_scale
+        b0_each = {k: _hnl_weights(st["preselection"]).sum() * bkg_scale for k, st in bkg_st.items()}
+        b0 = sum(b0_each.values())
         b = sum(b_each.values())
         row = {"stage": stage, "cut": label, "branch": split and stage in ("contained", "uncontained"),
-               "B": b, **{f"B {k}": v for k, v in b_each.items()}}
+               "B": b, **{f"B {k}": v for k, v in b_each.items()},
+               "bkg_eff": b / b0 if b0 else np.nan,
+               **{f"bkg_eff {k}": (v / b0_each[k] if b0_each[k] else np.nan) for k, v in b_each.items()}}
         for k, st in sig_st.items():
             s = _hnl_weights(st[stage]).sum() * sig_scale.get(k, 1.0)
             s0 = _hnl_weights(st["preselection"]).sum() * sig_scale.get(k, 1.0)

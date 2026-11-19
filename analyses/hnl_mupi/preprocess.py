@@ -44,7 +44,7 @@ __all__ = [
     'pfp_features', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
     'fix_bfm_flashtime_mcbnb', 'fix_bfm_flashtime_mchnl',
     'preprocess_mcbnb', 'preprocess_mchnl', 'preprocess_mcbnb_pfp', 'preprocess_mchnl_pfp',
-    'preprocess_databnb', 'preprocess_dataoff',
+    'preprocess_databnb', 'preprocess_dataoff', 'preprocess_databnb_pfp', 'preprocess_dataoff_pfp',
 ]
 
 TRACK_SCORE = 0.51            # same track-like threshold as makedf (make_hnldf)
@@ -242,7 +242,8 @@ def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margi
     E_nu = E_mu + E_pi (no nuclear recoil energy). ``long1`` takes the muon mass and
     momentum hypothesis, ``long2`` the pion one, with no swap. Each track's momentum is
     range-based if that track is contained (:func:`_track_contained`) and the forward MCS
-    fit otherwise; a missing or non-positive momentum gives NaN. Adds ``reco_t`` and, per
+    fit otherwise; a missing or non-positive momentum gives NaN. Adds ``reco_t``, ``reco_mass`` (the mu-pi
+    invariant mass [GeV], i.e. the HNL mass for signal; same momenta, no swap) and, per
     track group, ``trk_contained`` and ``p_reco`` (the momentum used, GeV).
     """
     E = 0.0
@@ -260,6 +261,7 @@ def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margi
         sum_py = sum_py + p * d.y.astype(float)
         sum_pz = sum_pz + p * d.z.astype(float)
     df[('reco_t', '', '', '', '', '')] = (sum_px ** 2 + sum_py ** 2 + (E - sum_pz) ** 2).to_numpy()
+    df[('reco_mass', '', '', '', '', '')] = np.sqrt(((E ** 2) - (sum_px ** 2 + sum_py ** 2 + sum_pz ** 2)).clip(lower=0)).to_numpy()
     return df
 
 
@@ -370,3 +372,14 @@ def preprocess_dataoff(df: pd.DataFrame, thresholds: dict | None = None) -> pd.D
     df = collapse_pfp(preprocess_data(df), thresholds)
     return fix_timing_calibration(df, period=tc.offbeam_period_calib, t0_offset=tc.offbeam_offset_calib,
                                   ifData=True)
+
+
+def preprocess_databnb_pfp(df: pd.DataFrame) -> pd.DataFrame:
+    """As :func:`preprocess_databnb` but keeping one row per PFP (collapse later with :func:`collapse_pfp`)."""
+    return fix_databnb_timing_calibration(preprocess_data(df))
+
+
+def preprocess_dataoff_pfp(df: pd.DataFrame) -> pd.DataFrame:
+    """As :func:`preprocess_dataoff` but keeping one row per PFP (collapse later with :func:`collapse_pfp`)."""
+    return fix_timing_calibration(preprocess_data(df), period=tc.offbeam_period_calib,
+                                  t0_offset=tc.offbeam_offset_calib, ifData=True)

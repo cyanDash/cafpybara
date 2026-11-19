@@ -5,18 +5,28 @@ the HNL masses, ``hnl_mcnu_savepfp`` for BNB nu + CORSIKA cosmics), already
 cut by the cafpyana preselection (not a clear cosmic, nu_score > 0.5, vertex
 in the FV box).
 
-The HNL samples carry the CORSIKA cosmic overlay (sbndcode v10_22_00,
-prodoverlay_corsika_MeVPrtl_hnl_mupi, ~2000 files x 10 events per mass);
-hdr.subrun is unique per input file (merge_dfs.py --fix-subrun).
+The HNL samples carry the CORSIKA cosmic overlay (sbndcode v10_14_02_03 Gen2, same release as the BNB
+MC; prodoverlay_corsika_MeVPrtl_hnl_mupi, ~5000 files x 10 events per mass, three grid batches merged);
+hdr.subrun is unique per input file (merge_dfs.py --fix-subrun), the real art subrun is hdr.subrun_orig.
+The earlier v10_22_00 overlay frames are kept under ``HNL_FILES_V10_22_00``.
 """
 
 DF_DIR = "/nashome/s/sdas1/persistent/hnl_mupi/dataframes"
 HNL_FILES = {
+    300: DF_DIR + "/hnl_m300_overlay_v10_14_02_03_all/hnl_mupi_m300_overlay_v10_14_02_03_all_savepfp.df",
+    365: DF_DIR + "/hnl_m365_overlay_v10_14_02_03_all/hnl_mupi_m365_overlay_v10_14_02_03_all_savepfp.df",
+}
+# input flatcaf URLs behind HNL_FILES, in merge order (global __ntuple ~ line index; check with survivors.py)
+HNL_URL_LISTS = {m: f"{DF_DIR}/hnl_m{m}_overlay_v10_14_02_03_all/m{m}_urls_all.txt" for m in (300, 365)}
+HNL_FILES_V10_22_00 = {
     300: DF_DIR + "/hnl_m300_overlay_full/hnl_mupi_m300_overlay_savepfp.df",
     365: DF_DIR + "/hnl_m365_overlay_full/hnl_mupi_m365_overlay_savepfp.df",
 }
-# 60k files: the 20k snapshot plus 40k more (disjoint), merged with merge_dfs.py; 4.33e19 POT.
-BNB_FILE = DF_DIR + "/bnb/hnl_mupi_bnb60k_savepfp.df"
+# BNB v10_14_02_03: 100k files, 7.21e19 POT (60k part 4.33e19 + 40k grid jobs), merged with merge_dfs.py.
+HNL_FILE_TABLES = {m: f"/exp/sbnd/data/users/sdas1/hnl/mu_pi/merge_all_20261118/m{m}_file_table.csv" for m in (300, 365)}   # (cluster, proc) -> flatcaf url
+BNB_FILE = DF_DIR + "/bnb/hnl_mupi_bnb100k_savepfp.df"
+BNB_URL_LIST = DF_DIR + "/bnb/bnb_100k_urls.txt"
+BNB_FILE_60K = DF_DIR + "/bnb/hnl_mupi_bnb60k_savepfp.df"
 
 # Data, hnl_data_savepfp, plain merge (no --fix-subrun). Run 1 (Feb-Jul 2025, SBND2026A gen2 respin BNB+light and
 # the MCP2025C Fall25 in-time off-beam+light) is the default: the per-period timing constants in
