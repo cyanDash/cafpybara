@@ -41,7 +41,7 @@ def test_in_high_yz_is_the_complement_of_cafpyanas_nohighyz_fv():
     p = pd.DataFrame({"x": rng.uniform(-250, 250, 50000), "y": rng.uniform(-250, 250, 50000),
                       "z": rng.uniform(-20, 520, 50000)})
     fv = util.InFV(p, inzback=0, det="SBND_nohighyz").to_numpy()
-    box = ((p.x.abs() < 190) & (p.z > 10) & (p.z < 450) & (p.y.abs() < 190)).to_numpy()   # the FV box in x, y, z
+    box = ((p.x.abs() > 5) & (p.x.abs() < 195) & (p.z > 10) & (p.z < 450) & (p.y.abs() < 190)).to_numpy()   # the FV box in x, y, z (det="SBND")
     np.testing.assert_array_equal(fv[box], ~ana.in_high_yz(p)[box])
 
 

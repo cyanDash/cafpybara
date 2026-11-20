@@ -89,14 +89,14 @@ PFP_CUTS = dict(
 _TPC = dict(x=(-200.0, 200.0), y=(-200.0, 200.0), z=(0.0, 500.0))
 _M_PION = 0.13957
 _M_MUON = 0.105658
-# High y-z region (E-field distortions): z > 250 cm and y > 100 cm. The complement of
-# ``makedf.util.InFV(det="SBND_nohighyz")`` inside its x/z box (checked in tuning tests).
+# High y-z region (E-field distortions), East TPC only (x < 0): z > 250 cm and y > 100 cm. The West TPC (x > 0) has no such region.
+# The complement of ``makedf.util.InFV(det="SBND_nohighyz")`` inside the FV box of ``InFV(det="SBND")`` (checked in the tests).
 HIGHYZ_Z_MIN, HIGHYZ_Y_MIN = 250.0, 100.0
 
 
 def in_high_yz(pos) -> np.ndarray:
-    """Boolean array: ``pos`` (columns x, y, z) lies in the high y-z region."""
-    return ((pos.z > HIGHYZ_Z_MIN) & (pos.y > HIGHYZ_Y_MIN)).to_numpy()
+    """Boolean array: ``pos`` (columns x, y, z) lies in the high y-z region (East TPC, x < 0)."""
+    return ((pos.x < 0) & (pos.z > HIGHYZ_Z_MIN) & (pos.y > HIGHYZ_Y_MIN)).to_numpy()
 
 
 def _edge_dist(pos):

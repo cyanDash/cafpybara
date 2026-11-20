@@ -62,7 +62,7 @@ def test_uncontained_track_uses_mcs_contained_uses_range():
 
 
 def test_high_yz_end_is_uncontained():
-    t = {"pfp.trk.len": 80.0, "pfp.trk.end.y": 120.0, "pfp.trk.end.z": 300.0, "pfp.trk.mcsP.fwdP_muon": 0.70}
+    t = {"pfp.trk.len": 80.0, "pfp.trk.end.x": -50.0, "pfp.trk.end.y": 120.0, "pfp.trk.end.z": 300.0, "pfp.trk.mcsP.fwdP_muon": 0.70}
     r = slice_row(t, {"pfp.trk.len": 30.0})
     assert r[col("long1.trk_contained")] == 0.0
     assert r[col("long1.p_reco")] == pytest.approx(0.70)
@@ -78,11 +78,12 @@ def test_failed_mcs_fit_or_single_track_gives_nan():
 def test_cc_coherent_gets_its_own_category():
     cols = ["slc.tmatch.idx", "slc.truth.position.x", "slc.truth.position.y", "slc.truth.position.z",
             "slc.truth.iscc", "slc.truth.genie_mode"]
-    rows = [[0, 0.0, 0.0, 100.0, 1, 3],    # CC COH in FV
-            [0, 0.0, 0.0, 100.0, 1, 5],    # CC, other mode
-            [0, 0.0, 0.0, 100.0, 0, 3],    # NC COH stays NC
-            [0, 0.0, 0.0, 470.0, 1, 3]]    # CC COH outside FV stays nonFV
+    rows = [[0, 50.0, 0.0, 100.0, 1, 3],   # CC COH in FV
+            [0, 50.0, 0.0, 100.0, 1, 5],   # CC, other mode
+            [0, 50.0, 0.0, 100.0, 0, 3],   # NC COH stays NC
+            [0, 50.0, 0.0, 470.0, 1, 3],   # CC COH outside FV stays nonFV
+            [0, 2.0, 0.0, 100.0, 1, 3]]    # within 5 cm of the cathode: outside the FV
     df = pd.DataFrame(rows, columns=pd.MultiIndex.from_tuples([col(c) for c in cols]))
     got = define_signal(df).signal.tolist()
-    assert got == [signal_dict[k] for k in ("CCCOH", "CCother", "NC", "nonFV")]
+    assert got == [signal_dict[k] for k in ("CCCOH", "CCother", "NC", "nonFV", "nonFV")]
     assert len(set(signal_dict.values())) == len(signal_dict)

@@ -65,7 +65,8 @@ def test_track_leaving_the_tpc_or_in_the_high_yz_region_is_uncontained():
     assert counts({}).n_uncontained == 0
     assert counts({"pfp.trk.end.x": 198.0}).n_uncontained == 1                       # 2 cm inside, margin 5 cm
     assert counts({"pfp.trk.end.x": 198.0}, contain_margin=1.0).n_uncontained == 0
-    assert counts({"pfp.trk.end.y": 150.0, "pfp.trk.end.z": 300.0}).n_uncontained == 1   # high y-z
+    assert counts({"pfp.trk.end.x": -50.0, "pfp.trk.end.y": 150.0, "pfp.trk.end.z": 300.0}).n_uncontained == 1   # high y-z, East TPC (x < 0)
+    assert counts({"pfp.trk.end.x": 50.0, "pfp.trk.end.y": 150.0, "pfp.trk.end.z": 300.0}).n_uncontained == 0    # the West TPC has no high y-z region
 
 
 def test_cathode_crossing_track():

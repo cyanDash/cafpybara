@@ -60,8 +60,9 @@ def hnl_label(mass, simU, scale=1.0):
 # ---------------------------------------------------------------------------
 
 def in_fv(x, y, z):
-    """Same box as makedf.util.InFV(det='SBND') used by the cafpyana preselection."""
-    return (x > -190) & (x < 190) & (y > -190) & (y < 190) & (z > 10) & (z < 450)
+    """Same box as makedf.util.InFV(det='SBND') used by the cafpyana preselection: 5 < |x| < 195 (the cathode strip is excluded),
+    |y| < 190, 10 < z < 450 cm."""
+    return (np.abs(x) > 5) & (np.abs(x) < 195) & (y > -190) & (y < 190) & (z > 10) & (z < 450)
 
 
 def define_signal(indf: pd.DataFrame) -> pd.DataFrame:
