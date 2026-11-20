@@ -55,6 +55,21 @@ def _apply_spill_quality(file, df, pot, ngates, onbeam):
           f"{int(mask.sum())}/{len(df)} rows; short runs {info['short_runs']}")
     return df[mask], pot, ngates
 
+def _with_pidfeat(df, file, pidfeat):
+    """Attach the ``pidfeat`` table of ``file`` and the BDT scores to ``df`` (see :func:`..pid.pid_bdt.attach_pidfeat_file`).
+
+    ``pidfeat=None``: only if the file carries the table (silent otherwise); ``True``: required; ``False``: skip.
+    """
+    if pidfeat is False:
+        return df
+    from ..pid import pid_bdt
+    if not pid_bdt.has_pidfeat(file):
+        if pidfeat:
+            raise ValueError(f"{file}: no pidfeat table; re-make it with a *_savepfp config that includes make_pidfeatdf")
+        return df
+    return pid_bdt.attach_pidfeat_file(df, file)
+
+
 REC_KEY = "rec"
 WEIGHT_COL = ("weights_mc", "", "", "", "", "")
 MEVPRTL_KEY = "mevprtl"
@@ -94,53 +109,61 @@ def _load(file, preprocess_fn, define_signal_fn, cuts, max_events, **kwargs):
 
 
 def load_mc(file: str, cuts=None, max_events: int | None = None,
-            preprocess_fn=preprocess_mcbnb, define_signal_fn=define_signal, **kwargs):
+            preprocess_fn=preprocess_mcbnb, define_signal_fn=define_signal, pidfeat: bool | None = None, **kwargs):
     """Load a BNB nu + cosmics ``*_savepfp`` frame. See :func:`cafpybara.core.io.load_mc`.
 
     Adds ``weights_mc`` = 1 (no ``_wgt`` frames yet), which
     :func:`~cafpybara.core.funcs.get_total_cov` needs; hnlpi0 sets the same
     column in its notebook.
+
+    ``pidfeat``: attach the hit-level PID features and BDT scores (``long1/long2 pidfeat``, ``bdt``) from the frame's ``pidfeat``
+    table; ``None`` = when the table is present, ``True`` = required, ``False`` = skip.
     """
     df, pot, ngen = _load(file, preprocess_fn, define_signal_fn, cuts, max_events, **kwargs)
     df[WEIGHT_COL] = 1.0
+    df = _with_pidfeat(df, file, pidfeat)
     return df, pot, ngen
 
 
 def load_mchnl(file: str, cuts=None, max_events: int | None = None,
-               preprocess_fn=preprocess_mchnl, define_signal_fn=define_signal_hnl, **kwargs):
+               preprocess_fn=preprocess_mchnl, define_signal_fn=define_signal_hnl, pidfeat: bool | None = None, **kwargs):
     """Load a MeVPrtl HNL ``*_savepfp`` frame. See :func:`cafpybara.core.io.load_mevprtl`.
 
     Returns ``(df, pot, info)``: ``pot`` is the MeVPrtl generator POT
     (``histpotdf``), to be used with ``weights_mc``; ``info`` is
-    ``{'simU', 'hnlM'}``.
+    ``{'simU', 'hnlM'}``. ``pidfeat``: as in :func:`load_mc`.
     """
     if max_events is None:
-        return _core_load_mevprtl(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn,
-                                  define_signal_fn=define_signal_fn, mevprtl_key=MEVPRTL_KEY,
-                                  cuts=cuts, **kwargs)
+        df, pot, info = _core_load_mevprtl(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn,
+                                           define_signal_fn=define_signal_fn, mevprtl_key=MEVPRTL_KEY,
+                                           cuts=cuts, **kwargs)
+        return _with_pidfeat(df, file, pidfeat), pot, info
     last_kept = []
     df, pot, info = _core_load_mevprtl(file, rec_key=REC_KEY,
                                        preprocess_fn=_first_events(preprocess_fn, max_events, last_kept),
                                        define_signal_fn=define_signal_fn, mevprtl_key=MEVPRTL_KEY,
                                        cuts=cuts, **kwargs)
-    return df, pot * _kept_fraction(file, max_events, last_kept), info
+    return _with_pidfeat(df, file, pidfeat), pot * _kept_fraction(file, max_events, last_kept), info
 
 
 def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spill_quality: bool = True,
-              **kwargs):
+              pidfeat: bool | None = None, **kwargs):
     """Load a data ``*_savepfp`` frame (``hnl_data_savepfp``): on-beam BNB or off-beam+light.
 
     ``preprocess_fn`` defaults to :func:`~.preprocess.preprocess_databnb` (on-beam)
     or :func:`~.preprocess.preprocess_dataoff`. Returns ``(df, pot, ngates)``: on-beam
     POT and BNB gates, or (0, off-beam gates). Off-beam rows carry
     ``signal = signal_dict['offbeam']``. See :func:`cafpybara.core.io.load_data`.
+    ``pidfeat``: as in :func:`load_mc`.
     """
     if preprocess_fn is None:
         preprocess_fn = preprocess_databnb if onbeam else preprocess_dataoff
     if not spill_quality:
-        return _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
-                               cuts=cuts, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
+        df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
+                                          cuts=cuts, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
+        return _with_pidfeat(df, file, pidfeat), pot, ngates
     df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
                                       cuts=None, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
     df, pot, ngates = _apply_spill_quality(file, df, pot, ngates, onbeam)
+    df = _with_pidfeat(df, file, pidfeat)
     return (select(df, cuts=cuts) if cuts is not None else df), pot, ngates

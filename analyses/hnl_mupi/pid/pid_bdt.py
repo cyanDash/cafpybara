@@ -14,7 +14,7 @@ import pandas as pd
 
 from ....core.io import load_dfs
 
-__all__ = ['MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores']
+__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores']
 
 MODEL_DIR = Path(__file__).with_name("models")
 MODELS = {"mupi": "bdtg_model_muon_pion_recalo.pkl",
@@ -102,3 +102,25 @@ def add_bdt_scores(df: pd.DataFrame, groups=("long1", "long2"), models=("mupi", 
             X = pd.DataFrame({n: df[(g, "pidfeat", n, "", "", "")].to_numpy(float) for n in names})
             df[(g, "bdt", name, "", "", "")] = bdt_score(X, m)
     return df
+
+
+def has_pidfeat(file: str) -> bool:
+    """True if the ``.df`` carries the ``pidfeat`` table (frames made with the ``*_savepfp`` configs that include ``make_pidfeatdf``)."""
+    from ....core.io import open_store
+    with open_store(file) as store:
+        return any(k.lstrip("/").startswith("pidfeat") for k in store.keys())
+
+
+def attach_pidfeat_file(df: pd.DataFrame, file: str, groups=("long1", "long2")) -> pd.DataFrame:
+    """Attach the ``pidfeat`` table of ``file`` to the slice frame ``df`` loaded from the same file, then add the BDT scores.
+
+    Event keys: ``run, subrun, evt`` when ``df`` carries them (BNB, data), else ``cluster, proc, evt`` through the frame's ``hdr``
+    (HNL frames merged with ``--fix-subrun``). Same-file tables always share the key convention, so this is the default path of
+    the loaders (``pidfeat=None``); frames made before the stage existed use :func:`load_pidfeat` + :func:`attach_pidfeat` by hand.
+    """
+    if ("run", "", "", "", "", "") in df.columns:
+        keys, base_hdr = ("run", "subrun", "evt"), None
+    else:
+        keys, base_hdr = ("cluster", "proc", "evt"), load_dfs(file, ["hdr"])["hdr"]
+    df = attach_pidfeat(df, load_pidfeat(file, keys=keys), keys=keys, base_hdr=base_hdr, groups=groups)
+    return add_bdt_scores(df, groups=groups)
