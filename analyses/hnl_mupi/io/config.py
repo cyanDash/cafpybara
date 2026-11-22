@@ -39,6 +39,22 @@ DATA_RUN3_OFFBEAM_FILE = DF_DIR + "/data_run3/hnl_mupi_data_offbeam_savepfp.df"
 # Fraction of off-beam gates that are not cosmic-only (beam-on cosmic fraction correction), as in hnlpi0/nuecc.
 OFFBEAM_F = 0.0725
 
+# Small frames for quick layout checks (TEST_MODE in the notebooks): one grid output per sample, copied to the data area
+# (see README.txt there). Each is a different small piece of its sample, so yields and weights are NOT physical.
+# They sit on /exp (readable locally and on the hub), not on /pnfs: load them with STREAM = False.
+TEST_DIR = "/exp/sbnd/data/users/sdas1/hnl/mu_pi/test_frames"
+TEST_FILES = {"bnb": TEST_DIR + "/bnb.df", "off": TEST_DIR + "/off.df", "data": TEST_DIR + "/data.df",
+              300: TEST_DIR + "/hnl300.df", 365: TEST_DIR + "/hnl365.df"}
+
+
+def sample_paths(masses=(300, 365), test: bool = False) -> dict:
+    """``{'bnb', 'off', 'data', 'hnl<m>'}`` -> frame path: the full Run 1 / MC frames, or with ``test=True`` the small test frames."""
+    if test:
+        return {"bnb": TEST_FILES["bnb"], "off": TEST_FILES["off"], "data": TEST_FILES["data"],
+                **{f"hnl{m}": TEST_FILES[m] for m in masses}}
+    return {"bnb": BNB_FILE, "off": DATA_OFFBEAM_FILE, "data": DATA_BNB_FILE, **{f"hnl{m}": HNL_FILES[m] for m in masses}}
+
+
 # BNB plots are scaled to this POT.
 TARGET_POT = 1.0e20
 
