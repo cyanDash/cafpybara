@@ -59,8 +59,12 @@ def ensure_token(min_hours: float = 1.0, path=None):
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True)
     for line in proc.stdout:
         print(line, end='', flush=True)
-    if proc.wait() != 0 or hours_left() < min_hours:
-        raise RuntimeError("htgettoken failed")
+    rc = proc.wait()
+    if hours_left() < min_hours:
+        raise RuntimeError(f"htgettoken exited {rc} and {path} holds no token valid for {min_hours} h "
+                           f"(hours left: {hours_left():.2f}); check that the path is writable and visible to this kernel")
+    if rc != 0:   # e.g. a wrapper (script, a shell rc file) returning non-zero after htgettoken stored a valid token
+        print(f"note: htgettoken exited {rc}, but the token in {path} is valid")
     print(f"token ok: {hours_left():.1f} h left")
     return path
 
