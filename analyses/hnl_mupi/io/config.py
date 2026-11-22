@@ -55,6 +55,17 @@ def sample_paths(masses=(300, 365), test: bool = False) -> dict:
     return {"bnb": BNB_FILE, "off": DATA_OFFBEAM_FILE, "data": DATA_BNB_FILE, **{f"hnl{m}": HNL_FILES[m] for m in masses}}
 
 
+# Hit-level PID features (``hnl_pidfeat``, make_pidfeatdf): separate tables, joined to the slice frames by ``pid_bdt.attach_pidfeat_tables``.
+# Data: the full Run 1 beam / off-beam (keys run, subrun, evt). MC: PARTIAL tables only (BNB: the first 30k events; HNL: 500 flatcaf files each,
+# keys cluster, proc, evt), in the data area (readable on the hub without xrootd).
+_PF = "/exp/sbnd/data/users/sdas1/hnl/mu_pi"
+PIDFEAT_FILES = {
+    "data": [DF_DIR + "/data_run1_spill/hnl_mupi_run1_beam_spill_pidfeat.df"],
+    "off": [DF_DIR + "/data_run1_spill/hnl_mupi_run1_offbeam_spill_pidfeat.df"],
+    "bnb": [_PF + "/pidfeat_20261119/pidfeat_bnb.df", _PF + "/pidfeat_20261119_30k/pidfeat_bnb_extra.df"],
+    **{f"hnl{m}": [_PF + f"/pidfeat_20261119/pidfeat_m{m}.df"] for m in (300, 365)},
+}
+
 # BNB plots are scaled to this POT.
 TARGET_POT = 1.0e20
 

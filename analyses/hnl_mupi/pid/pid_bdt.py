@@ -14,7 +14,7 @@ import pandas as pd
 
 from ....core.io import load_dfs
 
-__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores']
+__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'attach_pidfeat_tables', 'pidfeat_source', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores']
 
 MODEL_DIR = Path(__file__).with_name("models")
 MODELS = {"mupi": "bdtg_model_muon_pion_recalo.pkl",
@@ -123,4 +123,38 @@ def attach_pidfeat_file(df: pd.DataFrame, file: str, groups=("long1", "long2")) 
     else:
         keys, base_hdr = ("cluster", "proc", "evt"), load_dfs(file, ["hdr"])["hdr"]
     df = attach_pidfeat(df, load_pidfeat(file, keys=keys), keys=keys, base_hdr=base_hdr, groups=groups)
+    return add_bdt_scores(df, groups=groups)
+
+
+def pidfeat_source(path: str, stream: bool = False) -> str:
+    """``path`` as the loaders should open it: a ``root://`` URL when ``stream`` and the file lives in dCache (``/pnfs/sbnd``,
+    e.g. through ``~/persistent``); local data-area files stay as they are (the hub reads ``/exp``)."""
+    import os
+    from ....core.io import xrootd_url
+    if stream and os.path.realpath(path).startswith("/pnfs/sbnd/"):
+        return xrootd_url(path)
+    return path
+
+
+def attach_pidfeat_tables(df: pd.DataFrame, tables, base_file: str | None = None, stream: bool = False, groups=("long1", "long2")) -> pd.DataFrame:
+    """Attach separately stored ``pidfeat`` tables (a list of ``hnl_pidfeat`` .df paths, concatenated) to the slice frame ``df``, then add the BDT scores.
+
+    Event keys: ``run, subrun, evt`` (columns of ``df``; BNB, data) when ``base_file`` is None; for the HNL frames (merged with ``--fix-subrun``,
+    where ``run``/``subrun`` do not identify an event) pass ``base_file``, the frame ``df`` was loaded from: ``cluster, proc, evt`` come from its ``hdr``. ``stream``: open dCache
+    files over xrootd (:func:`pidfeat_source`). Tracks the tables do not cover keep NaN features and a -999 BDT score; the covered
+    fraction is printed by :func:`attach_pidfeat`.
+    """
+    if base_file is None:
+        keys, base_hdr = ("run", "subrun", "evt"), None
+    else:
+        keys, base_hdr = ("cluster", "proc", "evt"), load_dfs(pidfeat_source(base_file, stream), ["hdr"])["hdr"]
+    feats = []
+    for t in tables:
+        f = load_pidfeat(pidfeat_source(t, stream), keys=keys)
+        for k in keys:
+            f[k] = f[k].astype("int64")
+        feats.append(f)
+    feat = pd.concat(feats, ignore_index=True)
+    assert not feat.duplicated([*keys, *_KEY]).any(), "a PFP is in two of the pidfeat tables"
+    df = attach_pidfeat(df, feat, keys=keys, base_hdr=base_hdr, groups=groups)
     return add_bdt_scores(df, groups=groups)
