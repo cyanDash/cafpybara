@@ -9,13 +9,13 @@ tool (``select``, ``merge_hdr``, ``plot_var``) expects one row per slice, so
 * the ``slc`` columns (identical on every PFP row of a slice),
 * ``n_trk``: number of track-like PFPs in the slice,
 * the per-slice PFP selection counts of :func:`pfp_selection` (``n_good``,
-  ``n_mip``, ``n_shw``, ``mip_open_angle``, ``n_uncontained``, ``n_cathode``,
+  ``n_mip``, ``n_shw``, ``mip_open_angle``, ``n_uncontained``, ``n_cathode``, ``n_cathode_trk``,
   ``n_michel``), cut on in ``analysis.TRACK_CUTS``,
 * ``long1``/``long2``: the longest and second-longest track-like PFP, as
   column groups with the same sub-columns as ``pfp`` (``('long1', 'trk',
   'len', ...)``). NaN when the slice has fewer tracks. Ranked by length only;
   this is not a muon/pion assignment.
-* ``reco_t``: reconstructed |t| [GeV^2] of the two longest tracks (:func:`add_reco_t`),
+* ``reco_t``, ``reco_pt``: reconstructed |t| [GeV^2] and pair transverse momentum [GeV] of the two longest tracks (:func:`add_reco_t`),
   with ``long1``/``long2`` ``trk_contained`` and ``p_reco`` alongside.
 
 Track-like = ``trackScore > TRACK_SCORE`` with a fitted track (``trk.len > 0``
@@ -164,6 +164,8 @@ def pfp_counts(feat: pd.DataFrame, **over) -> pd.DataFrame:
     * ``n_uncontained``: good tracks with an end less than ``contain_margin``
       inside the TPC or in the high y-z region;
     * ``n_cathode``: good tracks crossing the cathode (x = 0);
+    * ``n_cathode_trk``: all valid neutrino-daughter tracks crossing the cathode (no quality cut: used by the
+      early cathode cut, which needs no good-track thresholds);
     * ``n_michel``: daughters with 0 < trackScore < ``michel_score``, visible
       energy < ``michel_max_energy`` and no daughter PFPs.
     """
@@ -177,11 +179,12 @@ def pfp_counts(feat: pd.DataFrame, **over) -> pd.DataFrame:
     shw = nu_d & (ts > 0) & (ts < c['shw_score']) & (f.shw_e.to_numpy() > c['shw_min_energy'])
     uncont = good & (~(f.edge.to_numpy() > c['contain_margin']) | f.highyz.to_numpy())
     cathode = good & f.cathode.to_numpy()
+    cathode_trk = nu_d & f.valid.to_numpy() & f.cathode.to_numpy()
     michel = nu_d & (ts > 0) & (ts < c['michel_score']) & (f.vis.to_numpy() < c['michel_max_energy']) \
         & (f.nchild.to_numpy() == 0)
 
     flags = pd.DataFrame({'n_good': good, 'n_mip': mip, 'n_shw': shw, 'n_uncontained': uncont,
-                          'n_cathode': cathode, 'n_michel': michel}, index=f.index)
+                          'n_cathode': cathode, 'n_cathode_trk': cathode_trk, 'n_michel': michel}, index=f.index)
     slc_levels = [i for i in range(f.index.nlevels) if i != PFP_LEVEL]
     out = flags.groupby(level=slc_levels).sum()
 
@@ -242,7 +245,8 @@ def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margi
     E_nu = E_mu + E_pi (no nuclear recoil energy). ``long1`` takes the muon mass and
     momentum hypothesis, ``long2`` the pion one, with no swap. Each track's momentum is
     range-based if that track is contained (:func:`_track_contained`) and the forward MCS
-    fit otherwise; a missing or non-positive momentum gives NaN. Adds ``reco_t``, ``reco_mass`` (the mu-pi
+    fit otherwise; a missing or non-positive momentum gives NaN. Adds ``reco_t``, ``reco_pt`` (the transverse momentum
+    of the mu-pi pair w.r.t. the beam axis z, |sum p_T| [GeV]), ``reco_mass`` (the mu-pi
     invariant mass [GeV], i.e. the HNL mass for signal; same momenta, no swap) and, per
     track group, ``trk_contained`` and ``p_reco`` (the momentum used, GeV).
     """
@@ -261,6 +265,7 @@ def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margi
         sum_py = sum_py + p * d.y.astype(float)
         sum_pz = sum_pz + p * d.z.astype(float)
     df[('reco_t', '', '', '', '', '')] = (sum_px ** 2 + sum_py ** 2 + (E - sum_pz) ** 2).to_numpy()
+    df[('reco_pt', '', '', '', '', '')] = np.sqrt(sum_px ** 2 + sum_py ** 2).to_numpy()
     df[('reco_mass', '', '', '', '', '')] = np.sqrt(((E ** 2) - (sum_px ** 2 + sum_py ** 2 + sum_pz ** 2)).clip(lower=0)).to_numpy()
     return df
 
