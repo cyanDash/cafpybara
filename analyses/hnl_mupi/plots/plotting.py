@@ -34,6 +34,22 @@ def valid_rows(df, var):
     return df[np.isfinite(v) & (v != -999) & (v != -9999)]
 
 
+def _n_in_range(v, bins, overflow):
+    """Absolute number of entries of ``v`` that are drawn: all with ``overflow`` (clipped into the edge bins), else inside the bins."""
+    v = np.asarray(v, float).ravel()
+    return int(len(v) if overflow else ((v >= bins[0]) & (v <= bins[-1])).sum())
+
+
+def _cat_slice_counts(mc_df, var, bins, cats, overflow):
+    """Absolute (unweighted) slice count drawn in each stack category, in category order (the legend numbers)."""
+    inr = np.ones(len(mc_df), bool) if overflow else (mc_df[var].to_numpy(float).ravel() >= bins[0]) & (mc_df[var].to_numpy(float).ravel() <= bins[-1])
+    out = []
+    for entry in cats.values():
+        vals = entry["values"] if "values" in entry else [entry["value"]]
+        out.append(int((mc_df["signal"].isin(vals).to_numpy() & inr).sum()))
+    return out
+
+
 def auto_bins(frames, var, nb=50, pct=(0.5, 99.5)):
     """``nb`` equal bins spanning the ``pct`` percentiles of ``var`` over all ``frames``.
 
@@ -100,6 +116,7 @@ def plot_mc_hnl(mc_df, hnl_df, var, bins, scale_nu=1.0, scale_hnl=1.0, hnl_label
 
     kwargs = _inject_defaults(kwargs)
     overflow = kwargs.get('overflow', True)
+    show_counts = kwargs.pop('counts', False)   # legend numbers are made here: absolute slice counts, not core's weighted yields
     mc_df, hnl_df = valid_rows(mc_df, var), valid_rows(hnl_df, var)
     n_before = len(ax.collections)
     _, mc_steps, mc_err, mc_dict = _core_plotting.plot_var(mc_df, var, bins, ax=ax, scale=scale_nu, **kwargs)
@@ -120,8 +137,8 @@ def plot_mc_hnl(mc_df, hnl_df, var, bins, scale_nu=1.0, scale_hnl=1.0, hnl_label
     h = h_raw * scale_hnl
     # Area-normalised: the raw slice count (the scaled sum is meaningless).
     # Otherwise the drawn sum, like the stack's category counts.
-    n_label = f"N={len(hnl_df):,}" if area else f"{h.sum():,.1f}"
-    label = hnl_label + (f" ({n_label})" if kwargs.get('counts') else "")
+    n_label = _n_in_range(hnl_df[var], bins, overflow)
+    label = hnl_label + (f" ({n_label})" if show_counts else "")
     ax.stairs(h, bins, color=hnl_categories["hnl"]["color"], lw=2, label=label, zorder=1e3)
 
     # Legend outside the axes, to the right, so it never covers the histograms.
@@ -129,6 +146,8 @@ def plot_mc_hnl(mc_df, hnl_df, var, bins, scale_nu=1.0, scale_hnl=1.0, hnl_label
                      **(kwargs.get('legend_kwargs') or {})}
     # Categories listed top-down in the same order as the stack, then stat band and HNL.
     handles, labels = ax.get_legend_handles_labels()
+    if show_counts:
+        labels[:len(cats)] = [f"{l} ({n})" for l, n in zip(labels[:len(cats)], _cat_slice_counts(mc_df, var, bins, cats, overflow))]
     order = list(range(len(cats)))[::-1] + list(range(len(cats), len(handles)))
     ax.legend([handles[i] for i in order], [labels[i] for i in order], **legend_kwargs).set_zorder(1e3 + 1)
     if log_y:
@@ -187,6 +206,7 @@ def plot_mc_hnl_data(mc_df, hnl_df, data_df, var, bins, scale_nu=1.0, scale_hnl=
     kwargs.setdefault('categories', stack_categories)
     kwargs = _inject_defaults(kwargs)
     overflow = kwargs.get('overflow', True)
+    show_counts = kwargs.pop('counts', False)   # legend numbers are made here: absolute slice counts, not core's weighted yields
     mc_df, hnl_df, data_df = valid_rows(mc_df, var), valid_rows(hnl_df, var), valid_rows(data_df, var)
     n_before = len(ax.collections)
     _, mc_steps, mc_err, mc_dict = _core_plotting.plot_var(mc_df, var, bins, ax=ax, scale=scale_nu, **kwargs)
@@ -199,7 +219,7 @@ def plot_mc_hnl_data(mc_df, hnl_df, data_df, var, bins, scale_nu=1.0, scale_hnl=
 
     w_hnl = hnl_df['weights_mc'].to_numpy(float).ravel() if 'weights_mc' in hnl_df.columns else None
     h = get_hist1d(data=hnl_df[var], bins=bins, weights=w_hnl, overflow=overflow) * scale_hnl
-    label = hnl_label + (f" ({h.sum():,.1f})" if kwargs.get('counts') else "")
+    label = hnl_label + (f" ({_n_in_range(hnl_df[var], bins, overflow)})" if show_counts else "")
     # Draw order, bottom to top: prediction stack, HNL line, data.
     ax.stairs(h, bins, color=hnl_categories["hnl"]["color"], lw=2, label=label, zorder=2e3)
 
@@ -207,12 +227,14 @@ def plot_mc_hnl_data(mc_df, hnl_df, data_df, var, bins, scale_nu=1.0, scale_hnl=
     centers, d_err = 0.5 * (np.asarray(bins)[1:] + np.asarray(bins)[:-1]), np.sqrt(d)
     ax.errorbar(centers, d, yerr=d_err, fmt='o', color='black', ms=5, mec='white', mew=0.6, elinewidth=1.2,
                 zorder=3e3,
-                label=f"Data ({int(d.sum()):,})" if kwargs.get('counts') else "Data")
+                label=f"Data ({int(d.sum())})" if show_counts else "Data")
 
     legend_kwargs = {'ncol': 1, 'loc': 'upper left', 'bbox_to_anchor': (1.01, 1.0), 'frameon': False,
                      **(kwargs.get('legend_kwargs') or {})}
     handles, labels = ax.get_legend_handles_labels()
     n_cat = len(cats)
+    if show_counts:
+        labels[:n_cat] = [f"{l} ({n})" for l, n in zip(labels[:n_cat], _cat_slice_counts(mc_df, var, bins, cats, overflow))]
     data_i = labels.index(next(l for l in labels if l.startswith("Data")))
     order = [data_i] + list(range(n_cat))[::-1] + [i for i in range(n_cat, len(handles)) if i != data_i]
     ax.legend([handles[i] for i in order], [labels[i] for i in order], **legend_kwargs).set_zorder(4e3)
