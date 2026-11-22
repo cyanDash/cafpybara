@@ -104,7 +104,7 @@ def define_signal_hnl(indf: pd.DataFrame) -> pd.DataFrame:
 # upper edge raised from 2250 to 3500 ns. HNLs from kaons decaying at rest are
 # slow (m365: E = 0.37 GeV, beta ~ 0.17) and arrive up to ~3.6 us; 2250 ns would
 # drop 2.1% (weighted) of the m365 signal, 3500 ns drops 0.003%.
-FLASH_TIME_WINDOW = (-250.0, 3500.0)
+FLASH_TIME_WINDOW = (-50.0, 3500.0)
 
 DEFAULT_CUTS = [
     CutSpec("bcfm_score", variable=("slc", "barycenterFM", "score"), min=0.05,
