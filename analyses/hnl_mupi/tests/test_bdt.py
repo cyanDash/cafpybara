@@ -72,3 +72,28 @@ def test_bad_weights_and_missing_feat_dict_raise():
         train(sig, bkg)
     with pytest.raises(ValueError, match="feat_dict is required"):
         bdt.train_bdt(sig, bkg, {})
+
+
+def test_training_sample_moves_hnl_cosmics_to_background_on_the_bnb_pot_scale():
+    from cafpybara.analyses.hnl_mupi.selection.analysis import signal_dict
+    S = bdt.SIGNAL_COL
+    hnl = sample([1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [0.2, 0.4, 0.8])
+    hnl[S] = [signal_dict["hnl"], signal_dict["hnl"], signal_dict["hnlcosmic"]]
+    bnb = sample([0.0, -1.0], [0.0, 0.0], [1.0, 1.0])
+    bnb[S] = [signal_dict["CCQE"], signal_dict["cosmic"]]
+    sig, bkg = bdt.training_sample(hnl, bnb, pot_hnl=1e3, pot_bnb=1e5, feat_dict=FEATS)
+    assert list(sig[bdt.SAMPLE_COL]) == ["hnl", "hnl"]
+    assert list(bkg[bdt.SAMPLE_COL]) == ["bnb", "bnb", "hnlcosmic"]
+    assert bkg[W].to_numpy()[-1] == pytest.approx(0.8 * 1e5 / 1e3)
+    _, bkg_no = bdt.training_sample(hnl, bnb, 1e3, 1e5, FEATS, hnl_cosmics=False)
+    assert len(bkg_no) == 2
+
+
+def test_scan_cuts_matches_a_direct_sum():
+    rng = np.random.default_rng(3)
+    sh, wh, ss, ws = rng.random(500), rng.random(500), rng.random(800), rng.random(800)
+    scan = bdt.scan_cuts(sh, wh, ss, ws, n=11)
+    for _, r in scan.iterrows():
+        assert r.S == pytest.approx(wh[sh >= r.cut].sum())
+        assert r.B == pytest.approx(ws[ss >= r.cut].sum())
+    assert scan.punzi.iloc[-1] == pytest.approx(scan.S.iloc[-1] / (0.5 + np.sqrt(scan.B.iloc[-1])))

@@ -1,25 +1,35 @@
-"""XGBoost BDT separating HNL slices from the SM prediction (BNB nu + cosmics + off-beam).
+"""XGBoost BDT separating HNL slices from the SM background (BNB nu + CORSIKA cosmics MC).
 
 Adapted from ``analyses/hnlpi0/bdt.py``. Not star-imported by the package
 (it pulls in xgboost/sklearn); use ``from cafpybara.analyses.hnl_mupi.selection import bdt``.
+The training driver and the validation notebooks are in ``analyses/hnl_mupi/bdt_validation/``.
+
+Training sample (:func:`training_sample`)
+-----------------------------------------
+* Signal: HNL slices matched to the HNL decay (``signal == hnl``).
+* Background: the BNB nu + CORSIKA cosmics MC, plus the cosmic slices of the
+  HNL overlay sample (``signal == hnlcosmic``), on the BNB MC POT scale.
+* No off-beam data: all signal is simulation, so data in the background would
+  let the BDT learn "looks like data = background" and under-score real HNLs.
+  Off-beam enters only the prediction in :func:`eval_bdt` and the validation.
 
 Weights
 -------
-Every slice is trained with its ``weights_mc`` (1 when the column is absent).
-That column must already be the slice's weight in the prediction: for a
-stitched sample (e.g. BNB CCCOH + enriched CCCOH, or BNB cosmics + off-beam
-data) set it per slice before calling :func:`train_bdt`. Training then
-rescales each class so signal and background each sum to half the number of
-slices: shapes are rate-weighted, the classes are balanced, and
-``min_child_weight`` keeps its meaning of "about that many slices". Constant
-POT or |U|^2 factors cancel in that rescaling, so :func:`train_bdt` takes none;
-:func:`eval_bdt` applies them for the yields.
+Every slice is trained with its ``weights_mc`` (1 when the column is absent),
+which must be its weight in the prediction; set it per slice for a stitched
+sample (e.g. BNB CCCOH + an enriched CCCOH sample). Training rescales each
+class so signal and background each sum to half the number of slices: shapes
+are rate-weighted, the classes are balanced however many slices each sample
+has, and ``min_child_weight`` keeps its meaning of "about that many slices".
+Constant POT or |U|^2 factors cancel in that rescaling; :func:`eval_bdt`
+applies them for the yields.
 
 Splits
 ------
 Train / validation / test (default 60 / 15 / 25), stratified on the class.
-Early stopping watches the validation set only; every metric and plot of
-:func:`train_bdt` uses the test set, which the fit never saw.
+Early stopping watches the validation set only; the test set is never seen by
+the fit. :func:`train_bdt` saves the loss history and every slice's score and
+split, so :func:`plot_training` can redraw everything later.
 """
 from __future__ import annotations
 
@@ -32,13 +42,83 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 
 WEIGHT_COL = ('weights_mc', '', '', '', '', '')
-FEATURES_REQUIRED = ("feat_dict is required: {column tuple: short name}. "
-                     "There is no default feature set for mu-pi yet.")
+SIGNAL_COL = ('signal', '', '', '', '', '')
+SAMPLE_COL = ('sample', '', '', '', '', '')
+FEATURES_REQUIRED = "feat_dict is required: {column tuple: short name} (e.g. bdt.FEATURES_MUPI)."
+
+
+def _c(*p):
+    return tuple(list(p) + [''] * (6 - len(p)))
+
+
+# Starting feature set: slice-level reco quantities after the PFP collapse (no truth, no
+# containment flags: containment is the analysis split, not a discriminant here).
+# Not included: the BCFM flash time (data/MC timing differences) and the hit-level PID
+# BDT scores (``bdt``; MC pidfeat tables are partial, so most MC slices would have NaN).
+FEATURES_MUPI = {
+    _c('slc', 'nu_score'): 'nu_score',
+    _c('slc', 'barycenterFM', 'score'): 'bcfm_score',
+    _c('slc', 'nuid', 'crlongtrkdiry'): 'crlongtrkdiry',
+    _c('n_trk'): 'n_trk',
+    _c('n_good'): 'n_good',
+    _c('n_mip'): 'n_mip',
+    _c('n_shw'): 'n_shw',
+    _c('n_michel'): 'n_michel',
+    _c('n_cathode'): 'n_cathode',
+    _c('mip_open_angle'): 'mip_open_angle',
+    _c('reco_t'): 'reco_t',
+    _c('reco_pt'): 'reco_pt',
+    _c('reco_mass'): 'reco_mass',
+    **{_c(g, *path): f"{g}_{name}" for g in ('long1', 'long2') for path, name in (
+        (('trk', 'len'), 'len'),
+        (('theta_z',), 'theta_z'),
+        (('dist_vtx',), 'dist_vtx'),
+        (('chi2_mu_over_pi_pl2',), 'chi2_mu_over_pi'),
+        (('trk', 'chi2pid', 'I2', 'chi2_muon'), 'chi2_mu'),
+        (('trk', 'chi2pid', 'I2', 'chi2_proton'), 'chi2_p'),
+        (('p_reco',), 'p_reco'),
+    )},
+}
 
 
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
+
+def training_sample(hnl_df: pd.DataFrame, bnb_df: pd.DataFrame, pot_hnl: float, pot_bnb: float,
+                    feat_dict: dict, hnl_cosmics: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Signal and background frames for :func:`train_bdt`, reduced to the features + weight/signal/sample.
+
+    ``hnl_df``/``bnb_df`` as returned by ``load_mchnl``/``load_mc`` (and the same cuts).
+    HNL cosmic slices move to the background with weight ``weights_mc * pot_bnb / pot_hnl``
+    (their rate in the HNL sample, on the BNB MC POT scale; BNB slices weigh 1).
+    A ``sample`` column ('hnl', 'bnb', 'hnlcosmic') is added for diagnostics.
+    """
+    from .analysis import signal_dict
+    keep = [c for c in feat_dict if c in hnl_df.columns or c in bnb_df.columns]
+
+    def reduce(df, weight, tag):
+        out = df.reindex(columns=keep).copy()
+        out[WEIGHT_COL] = weight
+        out[SIGNAL_COL] = df[SIGNAL_COL].to_numpy()
+        out[SAMPLE_COL] = tag
+        return out
+
+    is_sig = (hnl_df[SIGNAL_COL] == signal_dict['hnl']).to_numpy()
+    is_cos = (hnl_df[SIGNAL_COL] == signal_dict['hnlcosmic']).to_numpy()
+    sig = reduce(hnl_df[is_sig], _weights(hnl_df[is_sig]), 'hnl')
+    parts = [reduce(bnb_df, _weights(bnb_df), 'bnb')]
+    if hnl_cosmics and is_cos.any():
+        parts.append(reduce(hnl_df[is_cos], _weights(hnl_df[is_cos]) * pot_bnb / pot_hnl, 'hnlcosmic'))
+    bkg = pd.concat(parts)
+    for tag in ('bnb', 'hnlcosmic'):
+        m = (bkg[SAMPLE_COL] == tag).to_numpy()
+        if m.any():
+            print(f"background {tag:<10}: {m.sum():>7} slices, weight {bkg[WEIGHT_COL].to_numpy()[m].sum():.4g} "
+                  f"({100 * bkg[WEIGHT_COL].to_numpy()[m].sum() / bkg[WEIGHT_COL].sum():.2f}% of background)")
+    print(f"signal     hnl       : {len(sig):>7} slices")
+    return sig, bkg
+
 
 def _matrix(df: pd.DataFrame, feat_dict: dict) -> np.ndarray:
     """Feature matrix in ``feat_dict`` order; a column ``df`` lacks becomes NaN (XGBoost's missing value)."""
@@ -78,24 +158,11 @@ def score_bdt(df: pd.DataFrame, model, feat_dict: dict) -> np.ndarray:
 # Training
 # ---------------------------------------------------------------------------
 
-def _label(ax):
-    ax.text(0.0, 1.02, "SBND Internal", transform=ax.transAxes, color='gray', fontweight='bold')
-
-
-def _show(fig, plot_dir, name):
-    fig.tight_layout()
-    if plot_dir:
-        os.makedirs(plot_dir, exist_ok=True)
-        fig.savefig(os.path.join(plot_dir, f"{name}.pdf"), bbox_inches='tight')
-    plt.show()
-    plt.close(fig)
-
-
 def train_bdt(hnl_df: pd.DataFrame,
               sm_df: pd.DataFrame,
               feat_dict: dict,
               hnl_label: str = "HNL",
-              sm_label: str = r"SM $\nu$ + cosmics",
+              sm_label: str = r"BNB $\nu$ + cosmics MC",
               val_size: float = 0.15,
               test_size: float = 0.25,
               random_state: int = 42,
@@ -105,17 +172,18 @@ def train_bdt(hnl_df: pd.DataFrame,
               early_stopping_rounds: int = 20,
               scale_pos_weight: float = 1.0,
               model=None,
+              show_plots: bool = True,
               plot_dir: str | None = None,
               save_model: bool = False,
               save_dir: str = "BDT_training",
               save_tag: str = "bdt"):
-    """Train the HNL-vs-SM BDT. See the module docstring for weights and splits.
+    """Train the HNL-vs-SM BDT. See the module docstring for the sample, weights and splits.
 
     Parameters
     ----------
     hnl_df, sm_df : pd.DataFrame
-        Signal (HNL-matched) and background slice frames, MultiIndex columns.
-        ``weights_mc`` is each slice's prediction weight.
+        Signal and background slice frames (e.g. from :func:`training_sample`),
+        MultiIndex columns; ``weights_mc`` is each slice's prediction weight.
     feat_dict : dict
         {column tuple: short feature name}, in model-input order.
     val_size, test_size : float
@@ -128,10 +196,14 @@ def train_bdt(hnl_df: pd.DataFrame,
         ``xgb.cv`` on the training set (AUC-PR), before the final fit.
     model : xgb.XGBClassifier, optional
         Skip training and only score both frames.
+    show_plots : bool
+        Draw the training plots (:func:`plot_training`) at the end.
     plot_dir : str, optional
-        Also save every figure there as PDF.
+        Also save those figures there as PDF.
     save_model : bool
-        Pickle model, feature dict and split masks to ``save_dir/<save_tag>_*.pkl``.
+        Save to ``save_dir/<save_tag>_*.pkl``: ``model``, ``feat_dict``, ``test_masks``
+        (test and validation masks), ``history`` (loss curves, parameters, gain)
+        and ``scores`` (label, weight, score, split, sample of every slice).
 
     Returns
     -------
@@ -141,8 +213,6 @@ def train_bdt(hnl_df: pd.DataFrame,
     """
     import xgboost as xgb
     from sklearn.model_selection import train_test_split
-    from sklearn.metrics import (roc_auc_score, average_precision_score, roc_curve,
-                                 accuracy_score, precision_score, recall_score, f1_score, confusion_matrix)
 
     if not feat_dict:
         raise ValueError(FEATURES_REQUIRED)
@@ -173,16 +243,10 @@ def train_bdt(hnl_df: pd.DataFrame,
     idx_train, idx_val = train_test_split(idx_rest, test_size=val_size / (1 - test_size),
                                           random_state=random_state, stratify=y[idx_rest])
     print(f"Split train/val/test: {len(idx_train)}/{len(idx_val)}/{len(idx_test)}")
+    split = np.empty(len(y), dtype=object)
+    split[idx_train], split[idx_val], split[idx_test] = 'train', 'val', 'test'
 
-    def masks(sel):
-        m = np.zeros(len(y), bool)
-        m[sel] = True
-        return m[:n_sig], m[n_sig:]
-    test_mask_hnl, test_mask_sm = masks(idx_test)
-    val_mask_hnl, val_mask_sm = masks(idx_val)
-
-    tr, va, te = (X[idx_train], y[idx_train], w[idx_train]), (X[idx_val], y[idx_val], w[idx_val]), \
-                 (X[idx_test], y[idx_test], w[idx_test])
+    tr, va = (X[idx_train], y[idx_train], w[idx_train]), (X[idx_val], y[idx_val], w[idx_val])
 
     if hyper_search:
         print(f"\nxgb.cv random search ({hyper_n_iter} settings, weighted AUC-PR, early stop {early_stopping_rounds})")
@@ -214,63 +278,119 @@ def train_bdt(hnl_df: pd.DataFrame,
     model.fit(tr[0], tr[1], sample_weight=tr[2], eval_set=[tr[:2], va[:2]],
               sample_weight_eval_set=[tr[2], va[2]], verbose=False)
 
-    best_round = model.best_iteration + 1
+    score_all = model.predict_proba(X)[:, 1]
     evals = model.evals_result()
-    metric = list(evals['validation_0'])[0]
+    gain = model.get_booster().get_score(importance_type='gain')
+    sample = np.r_[sig[SAMPLE_COL].to_numpy() if SAMPLE_COL in sig.columns else np.full(n_sig, 'signal'),
+                   bkg[SAMPLE_COL].to_numpy() if SAMPLE_COL in bkg.columns else np.full(len(X_bkg), 'background')]
+    history = {'metric': list(evals['validation_0'])[0],
+               'train': evals['validation_0'], 'val': evals['validation_1'],
+               'best_round': model.best_iteration + 1, 'params': params,
+               'feat_names': feat_names, 'gain': [gain.get(f"f{i}", 0.0) for i in range(len(feat_names))],
+               'hnl_label': hnl_label, 'sm_label': sm_label}
+    scores = pd.DataFrame({'label': y.astype(int), 'weight': w, 'score': score_all, 'split': split,
+                           'sample': sample})
+    print_metrics(scores)
 
-    p_te = model.predict_proba(te[0])[:, 1]
-    p_tr = model.predict_proba(tr[0])[:, 1]
-    yhat = (p_te >= 0.5).astype(int)
-    auc = roc_auc_score(te[1], p_te, sample_weight=te[2])
-    aucpr = average_precision_score(te[1], p_te, sample_weight=te[2])
-    tn, fp, fn, tp = confusion_matrix(te[1], yhat).ravel()
+    test_mask_hnl, test_mask_sm = (split == 'test')[:n_sig], (split == 'test')[n_sig:]
+    if save_model:
+        os.makedirs(save_dir, exist_ok=True)
+        out = {'model': model, 'feat_dict': avail, 'history': history, 'scores': scores,
+               'test_masks': {'hnl': test_mask_hnl, 'sm': test_mask_sm,
+                              'val_hnl': (split == 'val')[:n_sig], 'val_sm': (split == 'val')[n_sig:]}}
+        for key, obj in out.items():
+            path = os.path.join(save_dir, f"{save_tag}_{key}.pkl")
+            with open(path, 'wb') as fh:
+                pickle.dump(obj, fh)
+            print(f"{key:<10} → {path}")
 
+    if show_plots:
+        plot_training(history, scores, X_sig=X_sig, X_bkg=X_bkg, plot_dir=plot_dir, tag=save_tag)
+    return model, feat_names, score_all[:n_sig], score_all[n_sig:], test_mask_hnl, test_mask_sm
+
+
+def print_metrics(scores: pd.DataFrame, cut: float = 0.5):
+    """Weighted (balanced-class) test-set metrics, and the slice-count confusion matrix at ``cut``."""
+    from sklearn.metrics import (roc_auc_score, average_precision_score, accuracy_score, precision_score,
+                                 recall_score, f1_score, confusion_matrix)
+    te = scores[scores['split'] == 'test']
+    y, p, w = te['label'].to_numpy(), te['score'].to_numpy(), te['weight'].to_numpy()
+    yhat = (p >= cut).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y, yhat, labels=[0, 1]).ravel()
     print(f"\n{'─' * 52}\n  Test set, weighted (balanced classes)")
-    for name, val in (("AUC-ROC", auc), ("AUC-PR", aucpr),
-                      ("Accuracy", accuracy_score(te[1], yhat, sample_weight=te[2])),
-                      ("Precision", precision_score(te[1], yhat, sample_weight=te[2])),
-                      ("Recall", recall_score(te[1], yhat, sample_weight=te[2])),
-                      ("F1", f1_score(te[1], yhat, sample_weight=te[2]))):
+    for name, val in (("AUC-ROC", roc_auc_score(y, p, sample_weight=w)),
+                      ("AUC-PR", average_precision_score(y, p, sample_weight=w)),
+                      ("Accuracy", accuracy_score(y, yhat, sample_weight=w)),
+                      ("Precision", precision_score(y, yhat, sample_weight=w, zero_division=0)),
+                      ("Recall", recall_score(y, yhat, sample_weight=w, zero_division=0)),
+                      ("F1", f1_score(y, yhat, sample_weight=w, zero_division=0))):
         print(f"  {name:<18} {val:.4f}")
-    print(f"{'─' * 52}\n  Confusion matrix at 0.5, slice counts (rows=true, cols=pred)")
+    print(f"{'─' * 52}\n  Confusion matrix at {cut}, slice counts (rows=true, cols=pred)")
     print(f"              Pred Bkg   Pred Sig\n  True Bkg  {tn:>8}   {fp:>8}\n  True Sig  {fn:>8}   {tp:>8}\n{'─' * 52}")
 
-    # Loss curves
-    it = np.arange(1, len(evals['validation_0'][metric]) + 1)
+
+# ---------------------------------------------------------------------------
+# Training plots
+# ---------------------------------------------------------------------------
+
+def _label(ax):
+    ax.text(0.0, 1.02, "SBND Internal", transform=ax.transAxes, color='gray', fontweight='bold')
+
+
+def _show(fig, plot_dir, name):
+    fig.tight_layout()
+    if plot_dir:
+        os.makedirs(plot_dir, exist_ok=True)
+        fig.savefig(os.path.join(plot_dir, f"{name}.pdf"), bbox_inches='tight')
+    plt.show()
+    plt.close(fig)
+
+
+def plot_training(history: dict, scores: pd.DataFrame, X_sig=None, X_bkg=None,
+                  plot_dir: str | None = None, tag: str = "bdt"):
+    """Training plots from what :func:`train_bdt` saved (``history``, ``scores``).
+
+    Loss vs boosting round (train, validation), score distributions (test vs train,
+    an overtraining check), ROC and efficiencies vs cut on the test set, gain
+    importance, and with ``X_sig``/``X_bkg`` the feature correlations per class.
+    """
+    from sklearn.metrics import roc_auc_score, roc_curve
+    metric, names = history['metric'], history['feat_names']
+    hl, sl = history.get('hnl_label', 'HNL'), history.get('sm_label', 'background')
+    te, tr = scores[scores['split'] == 'test'], scores[scores['split'] == 'train']
+
+    it = np.arange(1, len(history['train'][metric]) + 1)
     fig, ax = plt.subplots(figsize=(7, 5), dpi=150)
-    ax.plot(it, evals['validation_0'][metric], color='royalblue', lw=1.5, label='Train')
-    ax.plot(it, evals['validation_1'][metric], color='tomato', lw=1.5, label='Validation')
-    ax.axvline(best_round, color='gray', lw=1.2, ls='--', label=f'Best round {best_round}')
+    ax.plot(it, history['train'][metric], color='royalblue', lw=1.5, label='Train')
+    ax.plot(it, history['val'][metric], color='tomato', lw=1.5, label='Validation')
+    ax.axvline(history['best_round'], color='gray', lw=1.2, ls='--', label=f"Best round {history['best_round']}")
     ax.set_xlabel('Boosting round'); ax.set_ylabel(f'{metric} (weighted)')
     ax.legend(frameon=False); _label(ax)
-    _show(fig, plot_dir, f"{save_tag}_loss")
+    _show(fig, plot_dir, f"{tag}_loss")
 
-    # Score distributions: test (filled) vs train (points), a check for overtraining
     bins = np.linspace(0, 1, 51)
     fig, ax = plt.subplots(figsize=(7, 5), dpi=150)
-    for cls, color, lab in ((1, 'royalblue', hnl_label), (0, 'tomato', sm_label)):
-        m_te, m_tr = te[1] == cls, tr[1] == cls
-        ax.hist(p_te[m_te], bins=bins, weights=te[2][m_te], density=True, histtype='step',
+    for cls, color, lab in ((1, 'royalblue', hl), (0, 'tomato', sl)):
+        a, b = te[te['label'] == cls], tr[tr['label'] == cls]
+        ax.hist(a['score'], bins=bins, weights=a['weight'], density=True, histtype='step',
                 color=color, lw=1.5, label=f'{lab} test')
-        h, _ = np.histogram(p_tr[m_tr], bins=bins, weights=tr[2][m_tr], density=True)
+        h, _ = np.histogram(b['score'], bins=bins, weights=b['weight'], density=True)
         ax.plot(0.5 * (bins[1:] + bins[:-1]), h, 'o', ms=3, color=color, label=f'{lab} train')
     ax.set_xlabel('BDT score'); ax.set_ylabel('Normalised (weighted)')
     ax.set_xlim(0, 1); ax.set_yscale('log'); ax.legend(fontsize=9, frameon=False, ncol=2); _label(ax)
-    _show(fig, plot_dir, f"{save_tag}_score")
+    _show(fig, plot_dir, f"{tag}_score")
 
-    # ROC
-    fpr, tpr, _ = roc_curve(te[1], p_te, sample_weight=te[2])
+    y, p, w = te['label'].to_numpy(), te['score'].to_numpy(), te['weight'].to_numpy()
+    fpr, tpr, _ = roc_curve(y, p, sample_weight=w)
     fig, ax = plt.subplots(figsize=(6, 6), dpi=150)
-    ax.plot(fpr, tpr, color='royalblue', lw=2, label=f'AUC = {auc:.3f}')
+    ax.plot(fpr, tpr, color='royalblue', lw=2, label=f'AUC = {roc_auc_score(y, p, sample_weight=w):.3f}')
     ax.plot([0, 1], [0, 1], 'k--', lw=1)
     ax.set_xlabel('Background efficiency'); ax.set_ylabel('Signal efficiency')
     ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.legend(frameon=False); _label(ax)
-    _show(fig, plot_dir, f"{save_tag}_roc")
+    _show(fig, plot_dir, f"{tag}_roc")
 
-    # Efficiencies vs cut (weighted shapes; physical purity is eval_bdt's job)
     thr = np.linspace(0, 1, 201)
-    ws, wb = te[2][te[1] == 1], te[2][te[1] == 0]
-    ps, pb = p_te[te[1] == 1], p_te[te[1] == 0]
+    ws, wb, ps, pb = w[y == 1], w[y == 0], p[y == 1], p[y == 0]
     eff_s = np.array([ws[ps >= t].sum() for t in thr]) / ws.sum()
     eff_b = np.array([wb[pb >= t].sum() for t in thr]) / wb.sum()
     fig, ax = plt.subplots(figsize=(7, 5), dpi=150)
@@ -280,72 +400,81 @@ def train_bdt(hnl_df: pd.DataFrame,
     if len(zero):
         ax.axvline(thr[zero[0]], color='gray', lw=1.5, ls='--',
                    label=f'no test bkg above {thr[zero[0]]:.2f} (sig. eff. {eff_s[zero[0]]:.2f})')
-    ax.set_xlabel('BDT score cut'); ax.set_ylabel('Fraction (weighted)')
-    ax.set_xlim(0, 1); ax.set_ylim(0, 1.05); ax.legend(fontsize=10, frameon=False); _label(ax)
-    _show(fig, plot_dir, f"{save_tag}_efficiency")
+    ax.set_xlabel('BDT score cut'); ax.set_ylabel('Fraction (weighted)'); ax.set_yscale('log')
+    ax.set_xlim(0, 1); ax.legend(fontsize=10, frameon=False); _label(ax)
+    _show(fig, plot_dir, f"{tag}_efficiency")
 
-    # Feature importance (gain)
-    gain = model.get_booster().get_score(importance_type='gain')
-    imp = np.array([gain.get(f"f{i}", 0.0) for i in range(len(feat_names))])
+    imp = np.asarray(history['gain'])
     order = np.argsort(imp)
-    fig, ax = plt.subplots(figsize=(7, 0.45 * len(feat_names) + 1.5), dpi=150)
-    ax.barh([feat_names[i] for i in order], imp[order], color='steelblue', edgecolor='k', lw=0.7)
+    fig, ax = plt.subplots(figsize=(7, 0.35 * len(names) + 1.5), dpi=150)
+    ax.barh([names[i] for i in order], imp[order], color='steelblue', edgecolor='k', lw=0.7)
     ax.set_xlabel('Feature importance (gain)'); _label(ax)
-    _show(fig, plot_dir, f"{save_tag}_importance")
+    _show(fig, plot_dir, f"{tag}_importance")
 
-    # Feature correlations per class (unweighted, rows with any NaN dropped)
-    n = len(feat_names)
-    for Xc, lab, tag in ((X_sig, hnl_label, 'signal'), (X_bkg, sm_label, 'background')):
-        corr = pd.DataFrame(Xc, columns=feat_names).dropna().corr().to_numpy()
-        fig, ax = plt.subplots(figsize=(max(6, 0.55 * n),) * 2, dpi=150)
+    if X_sig is None or X_bkg is None:
+        return
+    n = len(names)
+    for Xc, lab, cls in ((X_sig, hl, 'signal'), (X_bkg, sl, 'background')):
+        corr = pd.DataFrame(Xc, columns=names).corr().to_numpy()   # pairwise: NaN rows dropped per pair
+        fig, ax = plt.subplots(figsize=(max(6, 0.45 * n),) * 2, dpi=150)
         im = ax.imshow(corr, cmap=mpl.cm.RdBu_r, vmin=-1, vmax=1, interpolation='none')
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
         ax.set_xticks(range(n)); ax.set_yticks(range(n))
-        ax.set_xticklabels(feat_names, rotation=45, ha='right', fontsize=9)
-        ax.set_yticklabels(feat_names, fontsize=9)
+        ax.set_xticklabels(names, rotation=60, ha='right', fontsize=7)
+        ax.set_yticklabels(names, fontsize=7)
         for i in range(n):
             for j in range(n):
-                ax.text(j, i, f'{corr[i, j]:.2f}', ha='center', va='center', fontsize=7,
-                        color='white' if abs(corr[i, j]) > 0.6 else 'black')
-        ax.set_title(f'Feature correlation: {lab}', fontsize=12)
-        _show(fig, plot_dir, f"{save_tag}_corr_{tag}")
-
-    score_hnl = model.predict_proba(X_sig)[:, 1]
-    score_sm = model.predict_proba(X_bkg)[:, 1]
-
-    if save_model:
-        os.makedirs(save_dir, exist_ok=True)
-        out = {'model': model, 'feat_dict': avail,
-               'test_masks': {'hnl': test_mask_hnl, 'sm': test_mask_sm,
-                              'val_hnl': val_mask_hnl, 'val_sm': val_mask_sm}}
-        for key, obj in out.items():
-            path = os.path.join(save_dir, f"{save_tag}_{key}.pkl")
-            with open(path, 'wb') as fh:
-                pickle.dump(obj, fh)
-            print(f"{key:<10} → {path}")
-
-    return model, feat_names, score_hnl, score_sm, test_mask_hnl, test_mask_sm
+                if np.isfinite(corr[i, j]):
+                    ax.text(j, i, f'{corr[i, j]:.1f}', ha='center', va='center', fontsize=5,
+                            color='white' if abs(corr[i, j]) > 0.6 else 'black')
+        ax.set_title(f'Feature correlation: {lab}', fontsize=11)
+        _show(fig, plot_dir, f"{tag}_corr_{cls}")
 
 
 def load_bdt(save_tag: str, save_dir: str = "BDT_training"):
     """Load what :func:`train_bdt` saved.
 
     Returns ``(model, feat_dict, feat_names, test_mask_hnl, test_mask_sm)``; the
-    masks are None if not saved. Validation masks, when saved, are in
-    ``<save_tag>_test_masks.pkl`` under ``val_hnl``/``val_sm``.
+    masks are None if not saved. See :func:`load_training` for the history and scores.
     """
-    def read(key):
-        with open(os.path.join(save_dir, f"{save_tag}_{key}.pkl"), 'rb') as fh:
-            return pickle.load(fh)
-    model, feat_dict = read('model'), read('feat_dict')
-    masks = read('test_masks') if os.path.exists(os.path.join(save_dir, f"{save_tag}_test_masks.pkl")) else {}
+    model, feat_dict = _read(save_dir, save_tag, 'model'), _read(save_dir, save_tag, 'feat_dict')
+    masks = _read(save_dir, save_tag, 'test_masks', {})
     print(f"Loaded {save_tag} from {save_dir}  |  features: {len(feat_dict)}")
     return model, feat_dict, list(feat_dict.values()), masks.get('hnl'), masks.get('sm')
+
+
+def load_training(save_tag: str, save_dir: str = "BDT_training") -> tuple[dict, pd.DataFrame]:
+    """``(history, scores)`` saved by :func:`train_bdt`, for :func:`plot_training`."""
+    return _read(save_dir, save_tag, 'history'), _read(save_dir, save_tag, 'scores')
+
+
+def _read(save_dir, save_tag, key, default=None):
+    path = os.path.join(save_dir, f"{save_tag}_{key}.pkl")
+    if not os.path.exists(path):
+        if default is not None:
+            return default
+        raise FileNotFoundError(path)
+    with open(path, 'rb') as fh:
+        return pickle.load(fh)
 
 
 # ---------------------------------------------------------------------------
 # Evaluation at physical rates
 # ---------------------------------------------------------------------------
+
+def scan_cuts(score_hnl, w_hnl, score_sm, w_sm, n: int = 2001) -> pd.DataFrame:
+    """Signal/background yield, purity and Punzi ``S / (0.5 + sqrt(B))`` for ``score >= cut`` on a grid."""
+    thr = np.linspace(0, 1, n)
+    o_h, o_s = np.argsort(score_hnl), np.argsort(score_sm)
+    cs_h = np.r_[np.cumsum(np.asarray(w_hnl)[o_h][::-1])[::-1], 0.0]
+    cs_s = np.r_[np.cumsum(np.asarray(w_sm)[o_s][::-1])[::-1], 0.0]
+    S = cs_h[np.searchsorted(np.asarray(score_hnl)[o_h], thr, side='left')]
+    B = cs_s[np.searchsorted(np.asarray(score_sm)[o_s], thr, side='left')]
+    with np.errstate(invalid='ignore', divide='ignore'):
+        purity = np.where(S + B > 0, 100 * S / (S + B), 0.0)
+    return pd.DataFrame({'cut': thr, 'S': S, 'B': B, 'eff_S': S / S[0], 'eff_B': B / B[0],
+                         'purity': purity, 'punzi': S / (0.5 + np.sqrt(B))})
+
 
 def eval_bdt(model,
              feat_dict: dict,
@@ -366,12 +495,13 @@ def eval_bdt(model,
     """Yields, efficiencies, purity and Punzi FOM at the loosest cut reaching each target purity.
 
     Yields are ``weights_mc`` x ``scale_hnl`` (HNL; times ``(U2/U2_ref)**2`` when
-    ``U2`` is given: rate goes as |U|^4) and ``weights_mc`` x ``scale_nu`` (SM).
-    Punzi is ``S / (0.5 + sqrt(B))`` (a = 1). Plots the BDT score at those rates,
-    and with ``plot_var``/``plot_bins`` that variable after ``score >= bdt_cut_plot``
+    ``U2`` is given: rate goes as |U|^4) and ``weights_mc`` x ``scale_nu`` (SM, e.g.
+    BNB MC + off-beam with its scale in ``weights_mc``). Plots the BDT score at those
+    rates, and with ``plot_var``/``plot_bins`` that variable after ``score >= bdt_cut_plot``
     through :func:`hnl_mupi.plots.plot_mc_hnl` (``plot_kwargs`` go there).
 
-    Returns ``(score_hnl, score_sm)``, plus ``(fig, ax)`` of the variable plot when drawn.
+    Returns ``(score_hnl, score_sm, scan)`` (``scan`` from :func:`scan_cuts`), plus
+    ``(fig, ax)`` of the variable plot when drawn.
     """
     if not feat_dict:
         raise ValueError(FEATURES_REQUIRED)
@@ -381,13 +511,7 @@ def eval_bdt(model,
 
     score_hnl, score_sm = score_bdt(hnl_df, model, feat_dict), score_bdt(sm_df, model, feat_dict)
     w_hnl, w_sm = _weights(hnl_df) * scale_hnl, _weights(sm_df) * scale_nu
-    S0, B0 = w_hnl.sum(), w_sm.sum()
-
-    thr = np.linspace(0, 1, 2001)
-    S = np.array([w_hnl[score_hnl >= t].sum() for t in thr])
-    B = np.array([w_sm[score_sm >= t].sum() for t in thr])
-    with np.errstate(invalid='ignore', divide='ignore'):
-        purity = np.where(S + B > 0, 100 * S / (S + B), 0.0)
+    scan = scan_cuts(score_hnl, w_hnl, score_sm, w_sm)
 
     title = f"BDT evaluation: {hnl_label}  |  target POT = {target_pot:.0e}"
     if U2 is not None:
@@ -397,14 +521,15 @@ def eval_bdt(model,
     print(f"  {'target pur%':>11}  {'BDT cut':>8}  {'HNL':>11}  {'HNL eff%':>9}  {'SM':>11}  "
           f"{'SM eff%':>8}  {'purity%':>8}  {'Punzi':>10}\n{sep}")
     for target in purity_targets:
-        hit = np.flatnonzero(purity >= target)
+        hit = np.flatnonzero(scan['purity'].to_numpy() >= target)
         if not len(hit):
             print(f"  {target:>10.0f}%  {'no cut reaches this purity':>60}")
             continue
-        i = hit[0]
-        print(f"  {target:>10.0f}%  {thr[i]:>8.3f}  {S[i]:>11.3e}  {100 * S[i] / S0:>8.1f}%  {B[i]:>11.3e}  "
-              f"{100 * B[i] / B0:>7.1f}%  {purity[i]:>7.2f}%  {S[i] / (0.5 + np.sqrt(B[i])):>10.4f}")
-    print(sep)
+        r = scan.iloc[hit[0]]
+        print(f"  {target:>10.0f}%  {r.cut:>8.3f}  {r.S:>11.3e}  {100 * r.eff_S:>8.1f}%  {r.B:>11.3e}  "
+              f"{100 * r.eff_B:>7.1f}%  {r.purity:>7.2f}%  {r.punzi:>10.4f}")
+    best = scan.iloc[int(np.nanargmax(scan['punzi'].to_numpy()))]
+    print(f"{sep}\n  max Punzi {best.punzi:.4f} at cut {best.cut:.3f}: HNL {best.S:.3e}, SM {best.B:.3e}\n{sep}")
 
     bins = np.linspace(0, 1, 51)
     fig, ax = plt.subplots(figsize=(7, 5), dpi=150)
@@ -415,11 +540,11 @@ def eval_bdt(model,
     fig.tight_layout(); plt.show()
 
     if plot_var is None:
-        return score_hnl, score_sm
+        return score_hnl, score_sm, scan
     if plot_bins is None:
         raise ValueError("plot_bins is required when plot_var is set")
     from ..plots.plotting import plot_mc_hnl
     out = plot_mc_hnl(sm_df[score_sm >= bdt_cut_plot], hnl_df[score_hnl >= bdt_cut_plot], plot_var, plot_bins,
                       scale_nu=scale_nu, scale_hnl=scale_hnl, hnl_label=hnl_label, **plot_kwargs)
     plt.show()
-    return score_hnl, score_sm, out[0], out[1]
+    return score_hnl, score_sm, scan, out[0], out[1]
