@@ -51,33 +51,19 @@ def _c(*p):
     return tuple(list(p) + [''] * (6 - len(p)))
 
 
-# Starting feature set: slice-level reco quantities after the PFP collapse (no truth, no
-# containment flags: containment is the analysis split, not a discriminant here).
-# Not included: the BCFM flash time (data/MC timing differences) and the hit-level PID
-# BDT scores (``bdt``; MC pidfeat tables are partial, so most MC slices would have NaN).
+# The HNL BDT inputs: the mu/pi pair of ``pid.assign_mupi`` (run after ``analysis.bdt_preselection``).
+# Track energies: TLE (when cached) or range for a pair with both tracks scored and contained, MCS otherwise.
+# PID scores are NaN for unscored tracks (XGBoost's missing value): the BDT learns how far to trust the PID.
 FEATURES_MUPI = {
-    _c('slc', 'nu_score'): 'nu_score',
-    _c('slc', 'barycenterFM', 'score'): 'bcfm_score',
-    _c('slc', 'nuid', 'crlongtrkdiry'): 'crlongtrkdiry',
-    _c('n_trk'): 'n_trk',
-    _c('n_good'): 'n_good',
-    _c('n_mip'): 'n_mip',
-    _c('n_shw'): 'n_shw',
-    _c('n_michel'): 'n_michel',
-    _c('n_cathode'): 'n_cathode',
-    _c('mip_open_angle'): 'mip_open_angle',
-    _c('reco_t'): 'reco_t',
-    _c('reco_pt'): 'reco_pt',
-    _c('reco_mass'): 'reco_mass',
-    **{_c(g, *path): f"{g}_{name}" for g in ('long1', 'long2') for path, name in (
-        (('trk', 'len'), 'len'),
-        (('theta_z',), 'theta_z'),
-        (('dist_vtx',), 'dist_vtx'),
-        (('chi2_mu_over_pi_pl2',), 'chi2_mu_over_pi'),
-        (('trk', 'chi2pid', 'I2', 'chi2_muon'), 'chi2_mu'),
-        (('trk', 'chi2pid', 'I2', 'chi2_proton'), 'chi2_p'),
-        (('p_reco',), 'p_reco'),
-    )},
+    _c('mupi', k): k for k in (
+        'mu_ke', 'pi_ke',                 # kinetic energy [GeV]
+        'mu_len', 'pi_len',               # track length [cm]
+        'mu_theta_z', 'pi_theta_z',       # angle to the beam axis [deg]
+        'open_angle',                     # between the two tracks [deg]
+        'pt', 't', 'mass',                # pair p_T [GeV], |t| [GeV^2], invariant mass [GeV]
+        'mu_score', 'pi_score',           # mu/pi BDT (high = muon-like)
+        'mu_pscore', 'pi_pscore',         # proton BDT (high = MIP-like)
+    )
 }
 
 

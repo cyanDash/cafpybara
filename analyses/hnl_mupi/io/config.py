@@ -56,12 +56,20 @@ def sample_paths(masses=(300, 365), test: bool = False) -> dict:
 
 
 # Hit-level PID features (``hnl_pidfeat``, make_pidfeatdf): separate tables, joined to the slice frames by ``pid_bdt.attach_pidfeat_tables``.
-# Data: the full Run 1 beam / off-beam (keys run, subrun, evt). MC: PARTIAL tables only (BNB: the first 30k events; HNL: 500 flatcaf files each,
-# keys cluster, proc, evt), in the data area (readable on the hub without xrootd).
+# Full coverage: data = the full Run 1 beam / off-beam (keys run, subrun, evt); BNB = all 100k files (100 grid outputs, keys run, subrun, evt);
+# HNL = the first 500 files + the rest (keys cluster, proc, evt). MC tables are in the data area (readable on the hub without xrootd);
+# see pidfeat_20261123/README.txt.
 _PF = "/exp/sbnd/data/users/sdas1/hnl/mu_pi"
+_PF_FULL = _PF + "/pidfeat_20261123"
 PIDFEAT_FILES = {
     "data": [DF_DIR + "/data_run1_spill/hnl_mupi_run1_beam_spill_pidfeat.df"],
     "off": [DF_DIR + "/data_run1_spill/hnl_mupi_run1_offbeam_spill_pidfeat.df"],
+    "bnb": [f"{_PF_FULL}/bnb/hnl_bnb_pidfeat_part{p}_{j}.df" for p in range(1, 11) for j in range(10)],
+    **{f"hnl{m}": [_PF + f"/pidfeat_20261119/pidfeat_m{m}.df"] + [f"{_PF_FULL}/m{m}/hnl_m{m}_pidfeat_rest_{j}.df" for j in range(5)]
+       for m in (300, 365)},
+}
+# The earlier PARTIAL MC tables (BNB first 30k events, HNL first 500 files): results made before 2026-11-24 used these.
+PIDFEAT_FILES_PARTIAL = {
     "bnb": [_PF + "/pidfeat_20261119/pidfeat_bnb.df", _PF + "/pidfeat_20261119_30k/pidfeat_bnb_extra.df"],
     **{f"hnl{m}": [_PF + f"/pidfeat_20261119/pidfeat_m{m}.df"] for m in (300, 365)},
 }

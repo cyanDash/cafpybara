@@ -4,9 +4,15 @@ One BDT per HNL mass, HNL-matched slices against the BNB nu + CORSIKA cosmics MC
 (plus the HNL sample's own cosmic slices). Off-beam data is never a training input:
 it enters only the prediction in the validation. Code: `selection/bdt.py`.
 
+Chain: cafpyana preselection -> vertex_x -> bcfm_score -> flash_time -> crlongtrkdiry -> no_cathode ->
+no_shower -> trk_quality -> mip -> no_michel (`analysis.bdt_preselection`), then the mu/pi assignment of the
+two longest tracks (`pid.assign_mupi`: both scored and contained -> higher mu/pi score = muon, TLE or range
+momenta; otherwise longest = muon, MCS momenta), then the BDT on the pair variables (`bdt.FEATURES_MUPI`).
+TLE momenta are used once cached as `(long1|long2, 'tle', 'p_muon'|'p_pion')`; until then range.
+
 | File | What | Where to run |
 |---|---|---|
-| `train.py table` | load HNL + BNB frames, cuts up to `--stage`, write `table_m<M>.h5` + `.json` | hub / EAF (needs the full frames) |
+| `train.py table` | load HNL + BNB frames, `analysis.bdt_preselection()`, attach the PID tables, `pid.assign_mupi`, write `table_m<M>.h5` + `.json` | hub / EAF (needs the full frames) |
 | `train.py train` | table -> `bdt_m<M>_{model,feat_dict,history,scores,test_masks}.pkl` | anywhere with the env (CPU, minutes) |
 | `bdt_training.ipynb` | loss vs round, overtraining check, ROC, efficiencies, importance, correlations | GPVM or hub (reads only `OUT`) |
 | `bdt_validation.ipynb` | yields / purity / Punzi vs cut, off-beam vs MC-cosmic check, blinded data check, cut-based vs BDT, variables after the cut | hub (loads all frames) |

@@ -12,7 +12,7 @@ from ....core.classes import CutSpec
 __all__ = [
     'signal_categories', 'signal_dict', 'background_categories', 'hnl_categories',
     'FLASH_TIME_WINDOW', 'DEFAULT_CUTS', 'TRACK_CUTS', 'ALL_CUTS', 'OPEN_ANGLE_MAX', 'track_cuts', 'in_fv', 'define_signal', 'define_signal_hnl',
-    'HNL_DISPLAY_SCALE', 'hnl_label', 'CUT_SHORT_LABELS',
+    'HNL_DISPLAY_SCALE', 'hnl_label', 'CUT_SHORT_LABELS', 'VERTEX_X_MIN', 'bdt_preselection',
 ]
 
 
@@ -155,11 +155,35 @@ def track_cuts(open_angle_max: float = OPEN_ANGLE_MAX, containment_last: bool = 
 TRACK_CUTS = track_cuts()
 ALL_CUTS = DEFAULT_CUTS + TRACK_CUTS
 
+# Reco vertex outside the cathode strip (|x| <= 5 cm). The frames were made with the older cafpyana FV
+# (-190 < x < 190 cm, cathode included); frames made after cafpyana 1ea219a2 (2026-11-20) already exclude it.
+VERTEX_X_MIN = 5.0   # [cm]
+
+
+def bdt_preselection() -> list:
+    """The cuts before the HNL BDT, in order (the per-slice PFP counts come from the load-time thresholds).
+
+    vertex_x -> bcfm_score -> flash_time -> crlongtrkdiry -> no_cathode (no valid neutrino-daughter track
+    crossing x = 0: ``n_cathode_trk``, no quality cut) -> no_shower -> trk_quality -> mip -> no_michel.
+    The mu/pi assignment (``pid.assign_mupi``) is not a cut: it runs on the survivors. The opening angle,
+    |t|, p_T and containment are BDT inputs, not cuts.
+    """
+    tc = {c.name: c for c in track_cuts()}
+    return [
+        CutSpec("vertex_x", accessor=lambda df: df.slc.vertex.x.abs(), min=VERTEX_X_MIN,
+                label=f"|reco vertex x| > {VERTEX_X_MIN:g} cm"),
+        *DEFAULT_CUTS,
+        CutSpec("no_cathode", accessor=lambda df: df.n_cathode_trk, max=0.5,
+                label="no neutrino-daughter track crossing the cathode"),
+        tc["no_shower"], tc["trk_quality"], tc["mip"], tc["no_michel"],
+    ]
+
 
 # Axis labels of the cut-flow plots: the quantity each stage cuts on, no threshold values
 # (they differ per mass and change with tuning; they belong in the thresholds table).
 CUT_SHORT_LABELS = {
     "preselection": "Preselection",
+    "vertex_x": "|x_vtx|",
     "bcfm_score": "BCFM score",
     "flash_time": "Flash time",
     "crlongtrkdiry": "CR long-track dir. y",
