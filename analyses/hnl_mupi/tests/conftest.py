@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]            # .../cafpybara
+REPO = Path(__file__).resolve().parents[3]            # .../cafpybara
 sys.path.insert(0, str(REPO.parent))                  # `import cafpybara`
 _sibling = REPO.parent / "cafpyana"
 if "CAFPYANA_PATH" not in os.environ and _sibling.is_dir():

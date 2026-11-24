@@ -1,9 +1,9 @@
-# Local guardrails for the HNL mu-pi analysis only (analyses/hnl_mupi, tests/hnl_mupi).
+# Local guardrails for the HNL mu-pi analysis only (analyses/hnl_mupi, including its tests/).
 # Install once:  env/bin/python -m pre_commit install   (needs `pip install pre-commit pytest`)
 # Run by hand:   env/bin/python -m pre_commit run --all-files
 default_language_version:
   python: python3
-files: ^(analyses/hnl_mupi/|tests/hnl_mupi/|\.pre-commit-config\.yaml$)
+files: ^(analyses/hnl_mupi/|\.pre-commit-config\.yaml$)
 
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -22,7 +22,7 @@ repos:
       - id: nb-no-outputs              # the nbstripout git filter is local config; this covers clones without it
         name: staged notebooks have no outputs
         language: system
-        entry: env/bin/python tests/hnl_mupi/check_nb_outputs.py
+        entry: env/bin/python analyses/hnl_mupi/tests/check_nb_outputs.py
         files: \.ipynb$
       - id: nb-valid
         name: notebooks are valid nbformat
@@ -30,8 +30,8 @@ repos:
         entry: env/bin/python -c "import sys, nbformat; [nbformat.validate(nbformat.read(f, 4)) for f in sys.argv[1:]]"
         files: \.ipynb$
       - id: pytest-hnl-mupi
-        name: pytest tests/hnl_mupi (not slow)
+        name: pytest analyses/hnl_mupi/tests (not slow)
         language: system
-        entry: env/bin/python -m pytest tests/hnl_mupi -q -m "not slow" -p no:cacheprovider -W ignore
+        entry: env/bin/python -m pytest analyses/hnl_mupi/tests -q -m "not slow" -p no:cacheprovider -W ignore
         pass_filenames: false
         always_run: false

@@ -1,7 +1,7 @@
 """upper_limit_mu with a full background covariance (cov_modes) against the diagonal treatment.
 
 The pyhf limit fits take tens of seconds each, so those tests are marked ``slow`` (the pre-commit hook skips them;
-run ``pytest tests/hnl_mupi`` for all)."""
+run ``pytest analyses/hnl_mupi/tests`` for all)."""
 import numpy as np
 import pytest
 
