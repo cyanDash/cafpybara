@@ -5,10 +5,7 @@ analysis's :data:`background_categories`.
 
 ``plot_mc_hnl`` is this analysis's own version of the core function, one
 figure per HNL mass: the BNB stack and its MC-stat band come from
-``core.plot_var``, and the HNL is drawn as an unfilled step line. (Core's
-``plot_mc_hnl`` passes ``hist_filled=False``/``error_legend=False`` to
-``plot_var``, which ignores both, so its HNL is drawn as a translucent fill
-over the stack with a second "MC stat." legend entry.)
+``core.plot_var``, and the HNL is drawn as an unfilled step line.
 """
 import numpy as np
 import matplotlib.pyplot as plt
