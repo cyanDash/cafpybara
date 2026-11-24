@@ -43,6 +43,7 @@ __all__ = [
     'TRACK_SCORE', 'SLICE_LEVELS', 'PFP_LEVEL', 'PFP_CUTS', 'in_high_yz', 'pfp_col', 'track_like',
     'pfp_features', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
     'fix_bfm_flashtime_mcbnb', 'fix_bfm_flashtime_mchnl',
+    'MCHNL_PDS_CABLE_LENGTH_US', 'MCHNL_PERIOD_CALIB', 'MCHNL_OFFSET_CALIB',
     'preprocess_mcbnb', 'preprocess_mchnl', 'preprocess_mcbnb_pfp', 'preprocess_mchnl_pfp',
     'preprocess_databnb', 'preprocess_dataoff', 'preprocess_databnb_pfp', 'preprocess_dataoff_pfp',
 ]
@@ -54,6 +55,14 @@ SLICE_LEVELS = [0, 1, 2]      # (__ntuple, entry, rec.slc..index)
 # (core/detvar/store.py).
 PFP_LEVEL = 3
 _FT = ('slc', 'barycenterFM', 'flashTime', '', '', '')
+
+# MeVPrtl (HNL) sample timing, ported from core.timing_calibration
+# (bugfix_mchnl_bfm_flashtime, mchnl_*_calib), which hnlpi0 still uses.
+# The MeVPrtl generator's BCFM flash time is late by the PDS cable length;
+# after that fix the HNL sample takes the BNB MC calibration.
+MCHNL_PDS_CABLE_LENGTH_US = 0.135
+MCHNL_PERIOD_CALIB = tc.mcbnb_period_calib
+MCHNL_OFFSET_CALIB = tc.mcbnb_offset_calib
 
 
 def pfp_col(path: str, depth: int = 6) -> tuple:
@@ -325,7 +334,8 @@ def fix_bfm_flashtime_mchnl(df: pd.DataFrame) -> pd.DataFrame:
     name = 'bfm_flashtime_mchnl'
     if _skip_if_applied(df, name):
         return df
-    df = tc.bugfix_mchnl_bfm_flashtime(_nan_flash_sentinel(df))
+    df = _nan_flash_sentinel(df)
+    df[_FT] = df[_FT] - MCHNL_PDS_CABLE_LENGTH_US
     return _mark_applied(df, name)
 
 
@@ -352,13 +362,13 @@ def preprocess_mchnl(df: pd.DataFrame, thresholds: dict | None = None) -> pd.Dat
     """
     df = collapse_pfp(preprocess_mc(df), thresholds)
     df = fix_bfm_flashtime_mchnl(df)
-    return fix_timing_calibration(df, period=tc.mchnl_period_calib, t0_offset=tc.mchnl_offset_calib)
+    return fix_timing_calibration(df, period=MCHNL_PERIOD_CALIB, t0_offset=MCHNL_OFFSET_CALIB)
 
 
 def preprocess_mchnl_pfp(df: pd.DataFrame) -> pd.DataFrame:
     """As :func:`preprocess_mchnl` but keeping one row per PFP (no collapse), for threshold tuning."""
     df = fix_bfm_flashtime_mchnl(preprocess_mc(df))
-    return fix_timing_calibration(df, period=tc.mchnl_period_calib, t0_offset=tc.mchnl_offset_calib)
+    return fix_timing_calibration(df, period=MCHNL_PERIOD_CALIB, t0_offset=MCHNL_OFFSET_CALIB)
 
 
 def preprocess_databnb(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFrame:
