@@ -57,9 +57,9 @@ def sample_paths(masses=(300, 365), test: bool = False) -> dict:
 
 # Hit-level PID features (``hnl_pidfeat``, make_pidfeatdf): separate tables, joined to the slice frames by ``pid_bdt.attach_pidfeat_tables``.
 # Full coverage: data = the full Run 1 beam / off-beam (keys run, subrun, evt); BNB = all 100k files (100 grid outputs, keys run, subrun, evt);
-# HNL = the first 500 files + the rest (keys cluster, proc, evt). MC tables are in the data area (readable on the hub without xrootd);
-# see pidfeat_20261123/README.txt.
-_PF = "/exp/sbnd/data/users/sdas1/hnl/mu_pi"
+# HNL = the first 500 files + the rest (keys cluster, proc, evt). MC tables are on persistent next to the frames
+# (DF_DIR/pidfeat, copied 2026-11-24 from the data area, cmp-identical; same STREAM rule as the frames); see pidfeat/pidfeat_20261123/README.txt.
+_PF = DF_DIR + "/pidfeat"
 _PF_FULL = _PF + "/pidfeat_20261123"
 PIDFEAT_FILES = {
     "data": [DF_DIR + "/data_run1_spill/hnl_mupi_run1_beam_spill_pidfeat.df"],
