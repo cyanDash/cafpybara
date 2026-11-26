@@ -4,7 +4,7 @@
 
 The slices that need TLE are those passing ``bdt_preselection`` with the mass-independent ``selection/thresholds_pretle.txt`` (the cut-inspection
 notebook values), so each frame is read once and every mass needs the same tracks. Caches are keyed by ``(__ntuple, entry, slc, pfp, pdg)`` of the frame they were made from: use a cache only with that file.
-``--stream``: read the frames over xrootd (hub; needs ``BEARER_TOKEN_FILE``). Data frames: ``use_data`` maps, add a 'data' entry when they exist.
+``--stream``: read the frames over xrootd (hub; needs ``BEARER_TOKEN_FILE``). The 'data' sample is on-beam Run 1 and uses the data dE/dx maps (``use_data=True``).
 """
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ SAMPLES = {   # name: (frame, kind)
     "hnl300": (f"{DF}/hnl_m300_overlay_v10_14_02_10/hnl_mupi_m300_overlay_v10_14_02_10_savepfp.df", "hnl"),
     "hnl365": (f"{DF}/hnl_m365_overlay_v10_14_02_10/hnl_mupi_m365_overlay_v10_14_02_10_savepfp.df", "hnl"),
     "bnb": (f"{DF}/bnb/hnl_mupi_bnb_03_50k_savepfp.df", "bnb"),
+    "data": (f"{DF}/data_run1_v10_14_02_10/run1_beam_v10_14_02_10.df", "data"),   # on-beam Run 1: data dE/dx maps (use_data)
 }
 
 
@@ -54,13 +55,15 @@ def main(argv=None):
         hits = tle_attach.load_tlehit(url(path))
         print(f"[{name}] {len(hits)} hit rows", flush=True)
         t0 = time.time()
-        if kind == "bnb":
+        if kind == "data":
+            df, pot, _ = ana.load_data(url(path), onbeam=True, cuts=cuts, preprocess_fn=partial(ana.preprocess_databnb, thresholds=thr), pidfeat=True)
+        elif kind == "bnb":
             df, pot, _ = ana.load_mc(url(path), cuts=cuts, preprocess_fn=partial(ana.preprocess_mcbnb, thresholds=thr), pidfeat=True)
         else:
             df, pot, _ = ana.load_mchnl(url(path), cuts=cuts, preprocess_fn=partial(ana.preprocess_mchnl, thresholds=thr), pidfeat=True)
         print(f"[{name}] {len(df)} slices after bdt_preselection (POT {pot:.3e}, {time.time() - t0:.0f} s)", flush=True)
         t0 = time.time()
-        tle_attach.run_tle(df, hits, build, cache=cache, workers=a.workers)
+        tle_attach.run_tle(df, hits, build, cache=cache, workers=a.workers, use_data=(kind == "data"))
         both = df[("long1", "tle", "p_muon", "", "", "")].notna() | df[("long2", "tle", "p_pion", "", "", "")].notna()
         print(f"[{name}] slices with a TLE value {int(both.sum())}, {time.time() - t0:.0f} s", flush=True)
         del df
