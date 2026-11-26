@@ -44,7 +44,11 @@ BNB_FILE_60K = DF_DIR + "/bnb/hnl_mupi_bnb60k_savepfp.df"
 # the MCP2025C Fall25 in-time off-beam+light) is the default: the per-period timing constants in
 # core/timing_calibration.py cover Run 1 only. Run 3 (fixed-dev, ~5e18 POT, Oct 2026) has no calibration yet:
 # preprocess_databnb drops every slice.
-DATA_BNB_FILE = DF_DIR + "/data_run1_spill/hnl_mupi_run1_beam_spill_savepfp.df"
+# On-beam Run 1 now v10_14_02_10 (SBND2026A Gen2_Run1_BNBLight_Data_Respin_FixedDev, 1819 files, merged 26 Nov 2026, no --fix-subrun):
+# 90,046 events, hdr POT 4.603e18, with the pidfeat and tlehit tables inside. Two input files carried the same 50 events (two raw
+# event-builder files overlap); the copy from file 98314f77 was dropped with helper_functions/drop_ntuples.py (its 2.86e15 POT is gone from hdr).
+# The old frame was /data_run1_spill/hnl_mupi_run1_beam_spill_savepfp.df. Off-beam is still the old frame; PIDFEAT_FILES["data"] still points at its old tables.
+DATA_BNB_FILE = DF_DIR + "/data_run1_v10_14_02_10/run1_beam_v10_14_02_10.df"
 DATA_OFFBEAM_FILE = DF_DIR + "/data_run1_spill/hnl_mupi_run1_offbeam_spill_savepfp.df"
 DATA_RUN3_BNB_FILE = DF_DIR + "/data_run3/hnl_mupi_data_bnb_savepfp.df"
 DATA_RUN3_OFFBEAM_FILE = DF_DIR + "/data_run3/hnl_mupi_data_offbeam_savepfp.df"
