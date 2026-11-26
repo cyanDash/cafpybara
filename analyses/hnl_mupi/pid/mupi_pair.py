@@ -27,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-__all__ = ['M_MUON', 'M_PION', 'assign_mupi']
+__all__ = ['M_MUON', 'M_PION', 'assign_mupi', 'scored_tracks']
 
 M_MUON, M_PION = 0.105658, 0.13957
 _NO_SCORE = -998.0          # pid_bdt.bdt_score gives -999 where an input is missing
@@ -47,13 +47,17 @@ def _score(df, g, model):
     return np.where(s > _NO_SCORE, s, np.nan)
 
 
+def scored_tracks(df: pd.DataFrame):
+    """``(ok1, ok2)``: boolean arrays, ``long1`` / ``long2`` is *scored* (mu/pi BDT score present and reco-contained, see the module docstring)."""
+    return tuple(np.isfinite(_score(df, g, 'mupi')) & (_get(df, g, 'trk_contained') == 1) for g in ('long1', 'long2'))
+
+
 def assign_mupi(df: pd.DataFrame) -> pd.DataFrame:
     """Add the ``mupi`` group (see the module docstring) to ``df`` in place and return it."""
     if _c('long1', 'bdt', 'mupi') not in df.columns:
         print("assign_mupi: no mu/pi BDT scores attached (attach_pidfeat_tables): every slice falls back to length + MCS")
     s1, s2 = _score(df, 'long1', 'mupi'), _score(df, 'long2', 'mupi')
-    ok1 = np.isfinite(s1) & (_get(df, 'long1', 'trk_contained') == 1)
-    ok2 = np.isfinite(s2) & (_get(df, 'long2', 'trk_contained') == 1)
+    ok1, ok2 = scored_tracks(df)
     both = ok1 & ok2
     swap = both & (s2 > s1)
     case = ok1.astype(int) + ok2.astype(int)
