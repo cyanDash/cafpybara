@@ -12,20 +12,32 @@ The earlier v10_22_00 overlay frames are kept under ``HNL_FILES_V10_22_00``.
 """
 
 DF_DIR = "/nashome/s/sdas1/persistent/hnl_mupi/dataframes"
-HNL_FILES = {
+# HNL overlay on stock sbndcode v10_14_02_10 (respin, merged with --fix-subrun 26 Nov 2026): frames carry their own pidfeat and tlehit tables.
+HNL_FILES = {m: f"{DF_DIR}/hnl_m{m}_overlay_v10_14_02_10/hnl_mupi_m{m}_overlay_v10_14_02_10_savepfp.df" for m in (300, 365)}
+# input flatcaf URLs behind HNL_FILES, in merge order (global __ntuple ~ line index; check with survivors.py): the persistent copies
+HNL_URL_LISTS = {m: f"{DF_DIR}/hnl_m{m}_overlay_v10_14_02_10/hnl_m{m}_urls_persistent.txt" for m in (300, 365)}
+# The previous v10_14_02_03 overlay frames (no hit tables; PIDFEAT_FILES below belong to them).
+HNL_FILES_V10_14_02_03 = {
     300: DF_DIR + "/hnl_m300_overlay_v10_14_02_03_all/hnl_mupi_m300_overlay_v10_14_02_03_all_savepfp.df",
     365: DF_DIR + "/hnl_m365_overlay_v10_14_02_03_all/hnl_mupi_m365_overlay_v10_14_02_03_all_savepfp.df",
 }
-# input flatcaf URLs behind HNL_FILES, in merge order (global __ntuple ~ line index; check with survivors.py)
-HNL_URL_LISTS = {m: f"{DF_DIR}/hnl_m{m}_overlay_v10_14_02_03_all/m{m}_urls_all.txt" for m in (300, 365)}
+HNL_URL_LISTS_V10_14_02_03 = {m: f"{DF_DIR}/hnl_m{m}_overlay_v10_14_02_03_all/m{m}_urls_all.txt" for m in (300, 365)}
 HNL_FILES_V10_22_00 = {
     300: DF_DIR + "/hnl_m300_overlay_full/hnl_mupi_m300_overlay_savepfp.df",
     365: DF_DIR + "/hnl_m365_overlay_full/hnl_mupi_m365_overlay_savepfp.df",
 }
-# BNB v10_14_02_03: 100k files, 7.21e19 POT (60k part 4.33e19 + 40k grid jobs), merged with merge_dfs.py.
-HNL_FILE_TABLES = {m: f"/exp/sbnd/data/users/sdas1/hnl/mu_pi/merge_all_20261118/m{m}_file_table.csv" for m in (300, 365)}   # (cluster, proc) -> flatcaf url
-BNB_FILE = DF_DIR + "/bnb/hnl_mupi_bnb100k_savepfp.df"
-BNB_URL_LIST = DF_DIR + "/bnb/bnb_100k_urls.txt"
+# TLE momenta of the scored mu/pi pairs (pid/run_tle_samples.py, 26 Nov 2026): one {id: P} pickle per frame, keyed to THAT frame's index.
+# On the data area, not persistent (write-once). Read with pid.tle_attach.run_tle(df, hits, build_dir, cache=...).
+TLE_CACHE_DIR = "/exp/sbnd/data/users/sdas1/hnl/mu_pi/tle_cache_20261126"
+TLE_CACHES = {"bnb": TLE_CACHE_DIR + "/tle_cache_bnb.pkl", **{f"hnl{m}": f"{TLE_CACHE_DIR}/tle_cache_hnl{m}.pkl" for m in (300, 365)}}
+# (cluster, proc) -> flatcaf url of the v10_14_02_03 HNL frames only: there is no such table for the v10_14_02_10 frames yet.
+HNL_FILE_TABLES = {m: f"/exp/sbnd/data/users/sdas1/hnl/mu_pi/merge_all_20261118/m{m}_file_table.csv" for m in (300, 365)}
+# BNB v10_14_02_03, first 50k files, 3.608e19 POT, with the tlehit and pidfeat tables (merged 26 Nov 2026, no --fix-subrun).
+BNB_FILE = DF_DIR + "/bnb/hnl_mupi_bnb_03_50k_savepfp.df"
+BNB_URL_LIST = DF_DIR + "/bnb/bnb_50k_urls.txt"
+# BNB v10_14_02_03: 100k files, 7.21e19 POT (60k part 4.33e19 + 40k grid jobs), merged with merge_dfs.py; no hit tables.
+BNB_FILE_100K = DF_DIR + "/bnb/hnl_mupi_bnb100k_savepfp.df"
+BNB_URL_LIST_100K = DF_DIR + "/bnb/bnb_100k_urls.txt"
 BNB_FILE_60K = DF_DIR + "/bnb/hnl_mupi_bnb60k_savepfp.df"
 
 # Data, hnl_data_savepfp, plain merge (no --fix-subrun). Run 1 (Feb-Jul 2025, SBND2026A gen2 respin BNB+light and

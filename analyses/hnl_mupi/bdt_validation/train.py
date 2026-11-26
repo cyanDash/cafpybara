@@ -54,7 +54,7 @@ def load_sample(ana, config, kind: str, path: str, thr: dict, cuts: list, url, s
         df, pot, extra = ana.load_data(url(path), onbeam=True, cuts=cuts, preprocess_fn=_p(ana.preprocess_databnb, thresholds=thr))
     else:
         df, pot, extra = ana.load_data(url(path), onbeam=False, cuts=cuts, preprocess_fn=_p(ana.preprocess_dataoff, thresholds=thr))
-    if pidfeat_key is not None and len(df):
+    if pidfeat_key is not None and len(df) and not ana.has_pidfeat(url(path)):   # frames of 26 Nov 2026 on carry their own pidfeat (attached by the loader)
         df = ana.attach_pidfeat_tables(df, config.PIDFEAT_FILES[pidfeat_key], base_file=url(path) if kind == "hnl" else None,
                                        stream=stream)
     return ana.assign_mupi(df), pot, extra
