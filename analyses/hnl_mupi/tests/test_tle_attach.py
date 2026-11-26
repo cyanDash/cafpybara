@@ -87,3 +87,26 @@ def test_cache_roundtrip_skips_the_estimator(tmp_path):
     ta.run_tle(df, h, build_dir="x", cache=cache, tle_fn=fake)
     assert calls == [4]                                  # second call: everything from the cache
     assert (df[col("long1.tle.p_muon")] == 0.4).all()
+
+
+def _write_tlehit(path, index):
+    h = pd.DataFrame({"rr": [0.4, 0.8, 0.4], "dedx": [2.0, 2.1, 2.0], "pitch": [0.4] * 3, "plane": [2, 2, 2]}, index=index)
+    with pd.HDFStore(path, "w") as s:
+        s["split"] = pd.DataFrame({"n_split": [1]})
+        s["tlehit_0"] = h
+
+
+def test_load_tlehit_multiindex(tmp_path):
+    ix = pd.MultiIndex.from_tuples([(0, 0, 0, 7, 0), (0, 0, 0, 7, 1), (0, 1, 0, 9, 0)])
+    _write_tlehit(tmp_path / "a.df", ix)
+    t = ta.load_tlehit(str(tmp_path / "a.df"))
+    assert t.index.nlevels == 5 and list(t.index.names) == ["__ntuple", "entry", "slc", "pfp", "hit"]
+
+
+def test_load_tlehit_tuple_index(tmp_path):
+    """The BNB 50k frame has the table's index as one object index of tuples (a merge of per-job pieces, some of them empty)."""
+    ix = pd.Index([(0, 0, 0, 7, 0), (0, 0, 0, 7, 1), (0, 1, 0, 9, 0)], tupleize_cols=False)
+    _write_tlehit(tmp_path / "b.df", ix)
+    t = ta.load_tlehit(str(tmp_path / "b.df"))
+    assert t.index.nlevels == 5 and list(t.index.names) == ["__ntuple", "entry", "slc", "pfp", "hit"]
+    assert t.index[1] == (0, 0, 0, 7, 1)

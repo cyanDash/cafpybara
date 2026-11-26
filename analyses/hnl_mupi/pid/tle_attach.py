@@ -26,6 +26,8 @@ def load_tlehit(file: str) -> pd.DataFrame:
     """The ``tlehit`` table of ``file`` (index ``__ntuple, entry, slc, pfp, hit``; columns rr, dedx, pitch, plane), merged over the file's parts."""
     from ....core.io import load_dfs
     t = load_dfs(file, ["tlehit"])["tlehit"]
+    if t.index.nlevels == 1:                       # e.g. the BNB 50k frame: one object index of tuples (a merge with empty per-job pieces)
+        t.index = pd.MultiIndex.from_tuples(t.index.to_numpy().tolist())
     t.index = t.index.set_names(_TRK + ["hit"])
     return t
 
