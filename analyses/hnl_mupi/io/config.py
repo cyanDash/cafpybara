@@ -29,7 +29,7 @@ HNL_FILES_V10_22_00 = {
 # TLE momenta of the scored mu/pi pairs (pid/run_tle_samples.py, 26 Nov 2026): one {id: P} pickle per frame, keyed to THAT frame's index.
 # On the data area, not persistent (write-once). Read with pid.tle_attach.run_tle(df, hits, build_dir, cache=...).
 TLE_CACHE_DIR = "/exp/sbnd/data/users/sdas1/hnl/mu_pi/tle_cache_20261126"
-TLE_CACHES = {"bnb": TLE_CACHE_DIR + "/tle_cache_bnb.pkl", **{f"hnl{m}": f"{TLE_CACHE_DIR}/tle_cache_hnl{m}.pkl" for m in (300, 365)}}
+TLE_CACHES = {"bnb": TLE_CACHE_DIR + "/tle_cache_bnb.pkl", "data": TLE_CACHE_DIR + "/tle_cache_data.pkl", **{f"hnl{m}": f"{TLE_CACHE_DIR}/tle_cache_hnl{m}.pkl" for m in (300, 365)}}
 # (cluster, proc) -> flatcaf url of the v10_14_02_03 HNL frames only: there is no such table for the v10_14_02_10 frames yet.
 HNL_FILE_TABLES = {m: f"/exp/sbnd/data/users/sdas1/hnl/mu_pi/merge_all_20261118/m{m}_file_table.csv" for m in (300, 365)}
 # BNB v10_14_02_03, first 50k files, 3.608e19 POT, with the tlehit and pidfeat tables (merged 26 Nov 2026, no --fix-subrun).
