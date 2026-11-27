@@ -49,6 +49,10 @@ BNB_FILE_60K = DF_DIR + "/bnb/hnl_mupi_bnb60k_savepfp.df"
 # event-builder files overlap); the copy from file 98314f77 was dropped with helper_functions/drop_ntuples.py (its 2.86e15 POT is gone from hdr).
 # The old frame was /data_run1_spill/hnl_mupi_run1_beam_spill_savepfp.df. Off-beam is still the old frame; PIDFEAT_FILES["data"] still points at its old tables.
 DATA_BNB_FILE = DF_DIR + "/data_run1_v10_14_02_10/run1_beam_v10_14_02_10.df"
+# The v10_14_02_10 production already adds frameApplyAtCaf to barycenterFM.flashTime; the earlier frames (data_run1_spill) do not. True here because
+# DATA_BNB_FILE is v10_14_02_10; set False when loading an older on-beam frame (otherwise the calibrated flash time is shifted by frameApplyAtCaf, 0.3-2.7 us).
+# Off-beam (DATA_OFFBEAM_FILE) is still the old production and uses the old behaviour.
+DATA_FRAME_APPLIED_AT_CAF = True
 DATA_OFFBEAM_FILE = DF_DIR + "/data_run1_spill/hnl_mupi_run1_offbeam_spill_savepfp.df"
 DATA_RUN3_BNB_FILE = DF_DIR + "/data_run3/hnl_mupi_data_bnb_savepfp.df"
 DATA_RUN3_OFFBEAM_FILE = DF_DIR + "/data_run3/hnl_mupi_data_offbeam_savepfp.df"

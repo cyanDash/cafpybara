@@ -371,15 +371,22 @@ def preprocess_mchnl_pfp(df: pd.DataFrame) -> pd.DataFrame:
     return fix_timing_calibration(df, period=MCHNL_PERIOD_CALIB, t0_offset=MCHNL_OFFSET_CALIB)
 
 
-def preprocess_databnb(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFrame:
+def _frame_applied(flag):
+    from ..io import config          # imported here: the io package imports this module
+    return config.DATA_FRAME_APPLIED_AT_CAF if flag is None else bool(flag)
+
+
+def preprocess_databnb(df: pd.DataFrame, thresholds: dict | None = None, frame_applied: bool | None = None) -> pd.DataFrame:
     """On-beam data: collapse to slices, then the per-run-period timing calibration.
+
+    ``frame_applied``: the production already added ``frameApplyAtCaf`` to the flash time; ``None`` = ``config.DATA_FRAME_APPLIED_AT_CAF``.
 
     :func:`~cafpybara.core.preprocess.fix_databnb_timing_calibration` drops slices
     without RWM timing and the known-bad run periods (as hnlpi0 does). No generator
     flash-time bugfix: that is MC only.
     """
     df = collapse_pfp(preprocess_data(df), thresholds)
-    return fix_databnb_timing_calibration(df)
+    return fix_databnb_timing_calibration(df, _frame_applied(frame_applied))
 
 
 def preprocess_dataoff(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFrame:
@@ -389,9 +396,9 @@ def preprocess_dataoff(df: pd.DataFrame, thresholds: dict | None = None) -> pd.D
                                   ifData=True)
 
 
-def preprocess_databnb_pfp(df: pd.DataFrame) -> pd.DataFrame:
+def preprocess_databnb_pfp(df: pd.DataFrame, frame_applied: bool | None = None) -> pd.DataFrame:
     """As :func:`preprocess_databnb` but keeping one row per PFP (collapse later with :func:`collapse_pfp`)."""
-    return fix_databnb_timing_calibration(preprocess_data(df))
+    return fix_databnb_timing_calibration(preprocess_data(df), _frame_applied(frame_applied))
 
 
 def preprocess_dataoff_pfp(df: pd.DataFrame) -> pd.DataFrame:

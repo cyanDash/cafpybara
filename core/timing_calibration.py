@@ -7,13 +7,19 @@ import pandas as pd
 # Generic timing-calibration engines
 # ---------------------------------------------------------------------------
 
-def timing_correction(indf, period=18.936, t0_offset=0, prefix='', ifData=False):
+def timing_correction(indf, period=18.936, t0_offset=0, prefix='', ifData=False, frame_applied=False):
+    """Add ``slc.barycenterFM.flashTime_<prefix>`` and its ``_mod`` (bunch phase) [ns].
+
+    ``ifData``: add the DAQ frame offset ``frameApplyAtCaf`` [ns] to the flash time (it is not part of ``flashTime`` in the
+    older productions). ``frame_applied=True``: the production already added it at CAF level (checked on v10_14_02_10, 27 Nov 2026:
+    ``flashTime`` = old ``flashTime`` + ``frameApplyAtCaf``/1e3 [us]), so it is not added a second time.
+    """
 
     var_name = 'flashTime_'+prefix
     var_col = ('slc', 'barycenterFM', var_name, '', '', '')
     mod_col = ('slc', 'barycenterFM', var_name+'_mod', '', '', '')
 
-    if ifData:
+    if ifData and not frame_applied:
         base = indf.slc.barycenterFM.flashTime + indf.frameApplyAtCaf/1e3
     else:
         base = indf.slc.barycenterFM.flashTime
@@ -41,7 +47,7 @@ def data_filter_bad(indf, bad_dict):
 
     return indf
 
-def data_correct_good(indf, good_dict, odict, pdict):
+def data_correct_good(indf, good_dict, odict, pdict, frame_applied=False):
 
     ncorrect = 0
     df_list = []
@@ -60,7 +66,7 @@ def data_correct_good(indf, good_dict, odict, pdict):
         data_first_peak = odict[k]
         data_period = pdict[k]
 
-        df_chunk = timing_correction(df_chunk, period=data_period, t0_offset=data_first_peak, prefix='calib', ifData=True)
+        df_chunk = timing_correction(df_chunk, period=data_period, t0_offset=data_first_peak, prefix='calib', ifData=True, frame_applied=frame_applied)
 
         df_list.append(df_chunk)
 
