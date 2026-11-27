@@ -27,7 +27,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-__all__ = ['M_MUON', 'M_PION', 'assign_mupi', 'scored_tracks']
+__all__ = ['M_MUON', 'M_PION', 'assign_mupi', 'pair_kinematics', 'scored_tracks']
 
 M_MUON, M_PION = 0.105658, 0.13957
 _NO_SCORE = -998.0          # pid_bdt.bdt_score gives -999 where an input is missing
@@ -50,6 +50,20 @@ def _score(df, g, model):
 def scored_tracks(df: pd.DataFrame):
     """``(ok1, ok2)``: boolean arrays, ``long1`` / ``long2`` is *scored* (mu/pi BDT score present and reco-contained, see the module docstring)."""
     return tuple(np.isfinite(_score(df, g, 'mupi')) & (_get(df, g, 'trk_contained') == 1) for g in ('long1', 'long2'))
+
+
+def pair_kinematics(p_mu, p_pi, d_mu, d_pi, m_mu: float = M_MUON, m_pi: float = M_PION) -> dict:
+    """Pair kinematics from the two momenta [GeV/c] (arrays) and unit directions (``(n, 3)`` arrays).
+
+    ``m_mu`` / ``m_pi`` are the masses given to the "muon" and "pion" track: swap them (and the momenta) to evaluate a wrong
+    assignment. Returns ``e_mu``, ``e_pi`` (total energy), ``pt``, ``t`` (``pT^2 + (E - pz)^2``) and ``mass``, all [GeV or GeV^2].
+    """
+    e_mu, e_pi = np.sqrt(p_mu ** 2 + m_mu ** 2), np.sqrt(p_pi ** 2 + m_pi ** 2)
+    P = p_mu[:, None] * d_mu + p_pi[:, None] * d_pi
+    E = e_mu + e_pi
+    pt = np.hypot(P[:, 0], P[:, 1])
+    return {'e_mu': e_mu, 'e_pi': e_pi, 'pt': pt, 't': pt ** 2 + (E - P[:, 2]) ** 2,
+            'mass': np.sqrt(np.clip(E ** 2 - (P ** 2).sum(axis=1), 0, None))}
 
 
 def assign_mupi(df: pd.DataFrame) -> pd.DataFrame:
@@ -80,16 +94,12 @@ def assign_mupi(df: pd.DataFrame) -> pd.DataFrame:
     d_mu = np.where(swap[:, None], d['long2'], d['long1'])
     d_pi = np.where(swap[:, None], d['long1'], d['long2'])
 
-    e_mu, e_pi = np.sqrt(p_mu ** 2 + M_MUON ** 2), np.sqrt(p_pi ** 2 + M_PION ** 2)
-    P = p_mu[:, None] * d_mu + p_pi[:, None] * d_pi
-    E = e_mu + e_pi
-    pt = np.hypot(P[:, 0], P[:, 1])
+    k = pair_kinematics(p_mu, p_pi, d_mu, d_pi)
     out = {
         'case': case.astype(float), 'swap': swap.astype(float),
-        'mu_p': p_mu, 'pi_p': p_pi, 'mu_ke': e_mu - M_MUON, 'pi_ke': e_pi - M_PION,
+        'mu_p': p_mu, 'pi_p': p_pi, 'mu_ke': k['e_mu'] - M_MUON, 'pi_ke': k['e_pi'] - M_PION,
         'open_angle': np.degrees(np.arccos(np.clip((d_mu * d_pi).sum(axis=1), -1, 1))),
-        'pt': pt, 't': pt ** 2 + (E - P[:, 2]) ** 2,
-        'mass': np.sqrt(np.clip(E ** 2 - (P ** 2).sum(axis=1), 0, None)),
+        'pt': k['pt'], 't': k['t'], 'mass': k['mass'],
     }
     for name, (a1, a2) in {'len': (_get(df, 'long1', 'trk', 'len'), _get(df, 'long2', 'trk', 'len')),
                            'theta_z': (np.degrees(np.arccos(np.clip(d['long1'][:, 2], -1, 1))),

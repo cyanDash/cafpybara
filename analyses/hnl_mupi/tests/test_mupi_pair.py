@@ -67,3 +67,24 @@ def test_pair_kinematics_of_back_to_back_and_collinear_tracks():
     assert get(df, "t")[0] == pytest.approx(e ** 2)              # (E - p_z)^2 with p_z = 0
     assert get(df, "mu_theta_z")[0] == pytest.approx(90.0)
     assert get(df, "mu_ke")[0] == pytest.approx(np.sqrt(0.04 + mp.M_MUON ** 2) - mp.M_MUON)
+
+
+def test_pair_kinematics_function_matches_assign_mupi_and_known_cases():
+    # back to back, equal momentum: pT = 0, mass = 2E, t = (E - pz)^2 summed; collinear: mass from the two hypotheses
+    p_mu, p_pi = np.array([0.3, 0.5]), np.array([0.3, 0.2])
+    d_mu = np.array([[0, 0, 1.0], [0, 0, 1.0]])
+    d_pi = np.array([[0, 0, -1.0], [0, 0, 1.0]])
+    k = mp.pair_kinematics(p_mu, p_pi, d_mu, d_pi)
+    e_mu, e_pi = np.sqrt(p_mu ** 2 + mp.M_MUON ** 2), np.sqrt(p_pi ** 2 + mp.M_PION ** 2)
+    assert np.allclose(k["pt"], 0)
+    assert np.allclose(k["mass"][0], e_mu[0] + e_pi[0])                       # momenta cancel
+    assert np.allclose(k["mass"][1] ** 2, (e_mu[1] + e_pi[1]) ** 2 - 0.7 ** 2)
+    assert np.allclose(k["t"][1], ((e_mu[1] + e_pi[1]) - 0.7) ** 2)
+    assert np.allclose(k["e_mu"], e_mu) and np.allclose(k["e_pi"], e_pi)
+    # flipping the hypotheses (muon mass on the pion track) changes the mass but not the sum of momenta
+    f = mp.pair_kinematics(p_mu, p_pi, d_mu, d_pi, m_mu=mp.M_PION, m_pi=mp.M_MUON)
+    assert not np.allclose(f["mass"], k["mass"]) and np.allclose(f["pt"], k["pt"])
+    # the slice frame gives the same numbers
+    df = mp.assign_mupi(pair_frame([{"long1.bdt.mupi": 3.0, "long2.bdt.mupi": 2.0}]))
+    kk = mp.pair_kinematics(np.array([0.30]), np.array([0.32]), np.array([[0, 0, 1.0]]), np.array([[0, 0, 1.0]]))
+    assert np.allclose(get(df, "t"), kk["t"]) and np.allclose(get(df, "mass"), kk["mass"]) and np.allclose(get(df, "pt"), kk["pt"])
