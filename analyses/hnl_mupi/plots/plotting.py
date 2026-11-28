@@ -25,6 +25,10 @@ stack_categories = {**background_categories, 'offbeam': signal_categories['offbe
 annotate_sbnd = _core_plotting.annotate_sbnd
 
 
+# Default for every figure saved here: crop to the artists with a 0.05 in pad, so a plot placed on a slide leaves the white space to the slide background.
+SAVE_KW = dict(bbox_inches="tight", pad_inches=0.05)
+
+
 def valid_rows(df, var):
     """Rows of ``df`` where ``var`` is finite and not a cafpyana -999/-9999 sentinel."""
     v = df[var].astype(float)
@@ -175,7 +179,7 @@ def plot_mc_hnl(mc_df, hnl_df, var, bins, scale_nu=1.0, scale_hnl=1.0, hnl_label
     mc_dict['counts'] = mc_steps[-1][1:]
     mc_dict['total_err'] = mc_err
     if savefig:
-        fig.savefig(savefig, bbox_inches='tight')
+        fig.savefig(savefig, **SAVE_KW)
     if show_fom:
         return fig, ax, ax_fom, mc_dict, h
     return fig, ax, mc_dict, h
@@ -253,7 +257,7 @@ def plot_mc_hnl_data(mc_df, hnl_df, data_df, var, bins, scale_nu=1.0, scale_hnl=
         ax.annotate(rf"$\Sigma$ Data/Pred = {tot_d / tot_mc:.2f} $\pm$ {np.sqrt(tot_d) / tot_mc:.2f} (stat.)",
                     xy=(0.02, 0.98), xycoords='axes fraction', va='top', fontsize=9)
     if savefig:
-        fig.savefig(savefig, bbox_inches='tight')
+        fig.savefig(savefig, **SAVE_KW)
     mc_dict['counts'] = mc_tot
     mc_dict['total_err'] = mc_err
     return fig, ax, ax_r, mc_dict, h, d
@@ -308,7 +312,7 @@ def plot_cut_progression(flow, metric, ylabel, labels=None, log_y=False, note=No
     ax.set_title("")
     fig.tight_layout()
     if savefig is not None:
-        fig.savefig(savefig, bbox_inches="tight")
+        fig.savefig(savefig, **SAVE_KW)
     return fig, ax
 
 
