@@ -64,7 +64,7 @@ OFFBEAM_F = 0.0725
 # They sit on /exp (readable locally and on the hub), not on /pnfs: load them with STREAM = False.
 TEST_DIR = "/exp/sbnd/data/users/sdas1/hnl/mu_pi/test_frames"
 TEST_FILES = {"bnb": TEST_DIR + "/bnb.df", "off": TEST_DIR + "/off.df", "data": TEST_DIR + "/data.df",
-              300: TEST_DIR + "/hnl300.df", 365: TEST_DIR + "/hnl365.df"}
+              300: TEST_DIR + "_hnl_v10_14_02_10/hnl300.df", 365: TEST_DIR + "_hnl_v10_14_02_10/hnl365.df"}   # HNL: _10 frames (correctedOpFlash filled), see README there
 
 
 def sample_paths(masses=(300, 365), test: bool = False) -> dict:
