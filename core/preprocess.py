@@ -209,7 +209,7 @@ def fix_timing_calibration(df: pd.DataFrame, *, period: float, t0_offset: float,
     return _mark_applied(df, name)
 
 
-def fix_databnb_timing_calibration(df: pd.DataFrame, frame_applied: bool = False) -> pd.DataFrame:
+def fix_databnb_timing_calibration(df: pd.DataFrame, frame_applied: bool = False, odict: dict | None = None) -> pd.DataFrame:
     """Data-quality cut plus per-run-period flash time calibration (Data BNB only).
 
     Drops slices without RWM timing info (``tdcRwm == 0``), then wraps
@@ -222,6 +222,7 @@ def fix_databnb_timing_calibration(df: pd.DataFrame, frame_applied: bool = False
 
     ``frame_applied``: the production already added ``frameApplyAtCaf`` to ``flashTime`` (v10_14_02_10 and later; see
     :func:`timing_calibration.timing_correction`); the default keeps the older behaviour.
+    ``odict``: per-run-period t0 offsets [ns]; default ``timing_calibration.odict`` (fit on ``flashTime``; use ``odict_corropflash`` when the corrected opflash time is the input).
     """
     name = 'databnb_timing_calibration'
     if _skip_if_applied(df, name):
@@ -230,7 +231,7 @@ def fix_databnb_timing_calibration(df: pd.DataFrame, frame_applied: bool = False
     df = df[df.tdcRwm != 0].copy()
     df['rwm_datetime'] = pd.to_datetime(df['tdcRwm'])
     df = tc.data_filter_bad(df, tc.bad_period_dict)
-    df = tc.data_correct_good(df, tc.good_period_dict, tc.odict, tc.pdict, frame_applied=frame_applied)
+    df = tc.data_correct_good(df, tc.good_period_dict, tc.odict if odict is None else odict, tc.pdict, frame_applied=frame_applied)
     return _mark_applied(df, name)
 
 

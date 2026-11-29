@@ -11,4 +11,4 @@ if "CAFPYANA_PATH" not in os.environ and _sibling.is_dir():
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "slow: pyhf limit fits (tens of seconds); skipped by the pre-commit hook")
+    config.addinivalue_line("markers", "slow: pyhf limit fits and other long-running or deliberately deferred tests; skipped by the pre-commit hook")

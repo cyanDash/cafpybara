@@ -187,6 +187,15 @@ odict = {
          , "5ac": -522.738
          }
 
+# Offsets for the corrected opflash time (slc.correctedOpFlash.OpFlashT0Corrected) used in place of barycenterFM.flashTime: odict was fit on flashTime.
+# In the v10_14_02_10 data OpFlashT0Corrected is ~2.3 ns earlier than flashTime (light-propagation correction), which BNB MC v10_14_02_03 does not have.
+# Run 1 is entirely period '1ac'. First estimate +3.1 ns (folded-phase peak 6.4 ns vs 9.5 ns for BNB MC, 0.5 ns bins). Remeasured on 28 Nov 2026 with
+# examples/timing_calibration/phase_stats.py (full Run 1 data, 13,452 slices; BNB MC 112,106 slices; cosmic cuts, spill window 0-1550 ns): the circular mean of
+# the folded phase was +0.44 ns (fold 18.936) / +0.64 ns (data at its pdict period 18.931) after the 3.1 ns, so '1ac' gets +2.6 ns. Other periods are NOT refit
+# (no data used): same as odict. Refit both data and MC on the corrected time once the v10_14_02_10 BNB MC exists.
+CORROPFLASH_SHIFT_1AC = 2.6
+odict_corropflash = {**odict, '1ac': odict['1ac'] + CORROPFLASH_SHIFT_1AC}
+
 
 # ---------------------------------------------------------------------------
 # Bugfixes
