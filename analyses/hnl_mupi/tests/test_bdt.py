@@ -1,4 +1,4 @@
-"""selection.bdt: weights reach the fit, the three splits are disjoint, missing features become NaN."""
+"""bdt.bdt: weights reach the fit, the three splits are disjoint, missing features become NaN."""
 import matplotlib
 matplotlib.use("Agg")
 import numpy as np
@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from frames import col
-from cafpybara.analyses.hnl_mupi.selection import bdt
+from cafpybara.analyses.hnl_mupi.bdt import bdt
 
 X1, X2, W = col("slc.x1"), col("slc.x2"), bdt.WEIGHT_COL
 FEATS = {X1: "x1", X2: "x2"}

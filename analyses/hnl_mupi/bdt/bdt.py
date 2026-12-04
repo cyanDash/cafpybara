@@ -1,8 +1,8 @@
 """XGBoost BDT separating HNL slices from the SM background (BNB nu + CORSIKA cosmics MC).
 
 Adapted from ``analyses/hnlpi0/bdt.py``. Not star-imported by the package
-(it pulls in xgboost/sklearn); use ``from cafpybara.analyses.hnl_mupi.selection import bdt``.
-The training driver and the validation notebooks are in ``analyses/hnl_mupi/bdt_validation/``.
+(it pulls in xgboost/sklearn); use ``from cafpybara.analyses.hnl_mupi.bdt import bdt``.
+The training driver and the validation notebooks are in ``analyses/hnl_mupi/examples/bdt_validation/``.
 
 Training sample (:func:`training_sample`)
 -----------------------------------------
@@ -80,7 +80,7 @@ def training_sample(hnl_df: pd.DataFrame, bnb_df: pd.DataFrame, pot_hnl: float, 
     (their rate in the HNL sample, on the BNB MC POT scale; BNB slices weigh 1).
     A ``sample`` column ('hnl', 'bnb', 'hnlcosmic') is added for diagnostics.
     """
-    from .analysis import signal_dict
+    from ..selection.analysis import signal_dict
     keep = [c for c in feat_dict if c in hnl_df.columns or c in bnb_df.columns]
 
     def reduce(df, weight, tag):

@@ -1,4 +1,4 @@
-# Pre-TLE thresholds, mass-independent: the values of examples/hnl_mupi_cut_inspection.ipynb (26 Nov 2026), used by pid/run_tle_samples.py so every mass needs the same TLE tracks.
+# Pre-TLE thresholds, mass-independent: the values of examples/cut_inspection/hnl_mupi_cut_inspection.ipynb (26 Nov 2026), used by pid/run_tle_samples.py so every mass needs the same TLE tracks.
 # Containment is the last cut (contained / uncontained split), so no scan applies it.
 trk_score = 0.5   # trk_quality: track-like: trackScore >
 min_len = 10   # trk_quality: good track length > [cm]

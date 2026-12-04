@@ -2,7 +2,7 @@
 
 One BDT per HNL mass, HNL-matched slices against the BNB nu + CORSIKA cosmics MC
 (plus the HNL sample's own cosmic slices). Off-beam data is never a training input:
-it enters only the prediction in the validation. Code: `selection/bdt.py`.
+it enters only the prediction in the validation. Code: `bdt/bdt.py`.
 
 Chain: cafpyana preselection -> vertex_x -> bcfm_score -> flash_time -> crlongtrkdiry -> no_cathode ->
 no_shower -> trk_quality -> mip -> no_michel (`analysis.bdt_preselection`), then the mu/pi assignment of the
@@ -22,10 +22,10 @@ TLE momenta are used once cached as `(long1|long2, 'tle', 'p_muon'|'p_pion')`; u
 ```bash
 cd /exp/sbnd/app/users/sdas1/cafpybara
 # layout check on the small test frames (numbers not physical), ~10 s:
-env/bin/python analyses/hnl_mupi/bdt_validation/train.py all --mass 365 --test --out /tmp/bdt_test
+env/bin/python analyses/hnl_mupi/examples/bdt_validation/train.py all --mass 365 --test --out /tmp/bdt_test
 # full sample: table on the hub (or a GPVM with enough memory; BNB frame is 3.2 GB), then train
-env/bin/python analyses/hnl_mupi/bdt_validation/train.py table --mass 365 --stream --out /exp/sbnd/data/users/sdas1/hnl/mu_pi/bdt/<date>_m365
-env/bin/python analyses/hnl_mupi/bdt_validation/train.py train --mass 365 --out /exp/sbnd/data/users/sdas1/hnl/mu_pi/bdt/<date>_m365
+env/bin/python analyses/hnl_mupi/examples/bdt_validation/train.py table --mass 365 --stream --out /exp/sbnd/data/users/sdas1/hnl/mu_pi/bdt/<date>_m365
+env/bin/python analyses/hnl_mupi/examples/bdt_validation/train.py train --mass 365 --out /exp/sbnd/data/users/sdas1/hnl/mu_pi/bdt/<date>_m365
 ```
 
 Outputs are write-once: `train.py` refuses an `--out` that already holds a table or model.

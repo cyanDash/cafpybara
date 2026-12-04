@@ -11,11 +11,11 @@ Two steps, so the slow one runs once and the fast one can run anywhere:
           to --out as bdt_m<M>_*.pkl. CPU only, minutes; runs on the hub, EAF or a grid node.
   all     both.
 
-No off-beam data in the training (see selection/bdt.py). Examples:
+No off-beam data in the training (see bdt/bdt.py). Examples:
 
-  env/bin/python analyses/hnl_mupi/bdt_validation/train.py all --mass 365 --test --out /tmp/bdt_test
-  env/bin/python analyses/hnl_mupi/bdt_validation/train.py table --mass 365 --stream --out $OUT
-  env/bin/python analyses/hnl_mupi/bdt_validation/train.py train --mass 365 --out $OUT [--hyper-search]
+  env/bin/python analyses/hnl_mupi/examples/bdt_validation/train.py all --mass 365 --test --out /tmp/bdt_test
+  env/bin/python analyses/hnl_mupi/examples/bdt_validation/train.py table --mass 365 --stream --out $OUT
+  env/bin/python analyses/hnl_mupi/examples/bdt_validation/train.py train --mass 365 --out $OUT [--hyper-search]
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve()
-APP = HERE.parents[4]                       # /exp/sbnd/app/users/sdas1 (parent of cafpybara/)
+APP = HERE.parents[5]                       # /exp/sbnd/app/users/sdas1 (parent of cafpybara/)
 for p in (str(APP), str(APP / "cafpyana")):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -63,7 +63,7 @@ def load_sample(ana, config, kind: str, path: str, thr: dict, cuts: list, url, s
 def make_table(mass: int, out: Path, test: bool, stream: bool, hnl_cosmics: bool, pidfeat: bool) -> Path:
     import cafpybara.analyses.hnl_mupi as ana
     from cafpybara.analyses.hnl_mupi import config
-    from cafpybara.analyses.hnl_mupi.selection import bdt
+    from cafpybara.analyses.hnl_mupi.bdt import bdt
 
     t0 = time.time()
     thr = ana.read_thresholds(ana.THRESHOLD_FILE.with_name(f"thresholds_m{mass}.txt"))
@@ -97,7 +97,7 @@ def make_table(mass: int, out: Path, test: bool, stream: bool, hnl_cosmics: bool
 
 
 def train(mass: int, out: Path, hyper_search: bool, hyper_n_iter: int, xgb_params: dict | None) -> None:
-    from cafpybara.analyses.hnl_mupi.selection import bdt
+    from cafpybara.analyses.hnl_mupi.bdt import bdt
 
     path = out / f"table_m{mass}.h5"
     with pd.HDFStore(path, mode="r") as st:
