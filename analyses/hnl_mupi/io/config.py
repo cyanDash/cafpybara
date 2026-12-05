@@ -30,8 +30,10 @@ HNL_FILES_V10_22_00 = {
 # On the data area, not persistent (write-once). Read with pid.tle_attach.run_tle(df, hits, build_dir, cache=...).
 TLE_CACHE_DIR = "/exp/sbnd/data/users/sdas1/hnl/mu_pi/tle_cache_20261126"
 TLE_CACHES = {"bnb": TLE_CACHE_DIR + "/tle_cache_bnb.pkl", "data": TLE_CACHE_DIR + "/tle_cache_data.pkl", **{f"hnl{m}": f"{TLE_CACHE_DIR}/tle_cache_hnl{m}.pkl" for m in (300, 365)}}
-# (cluster, proc) -> flatcaf url of the v10_14_02_03 HNL frames only: there is no such table for the v10_14_02_10 frames yet.
-HNL_FILE_TABLES = {m: f"/exp/sbnd/data/users/sdas1/hnl/mu_pi/merge_all_20261118/m{m}_file_table.csv" for m in (300, 365)}
+# (cluster, proc) -> flatcaf url, built right after each merge with ``hnl/helper_functions/build_hnl_file_table.py <urls> <csv> --frame <df>``.
+# On the data area: JupyterHub has no /pnfs.
+FILE_TABLE_DIR = "/exp/sbnd/data/users/sdas1/hnl/mu_pi/file_tables"
+HNL_FILE_TABLES = {m: f"{FILE_TABLE_DIR}/hnl_m{m}_overlay_v10_14_02_10_file_table.csv" for m in (300, 365)}
 # BNB v10_14_02_03, first 50k files, 3.608e19 POT, with the tlehit and pidfeat tables (merged 26 Nov 2026, no --fix-subrun).
 BNB_FILE = DF_DIR + "/bnb/hnl_mupi_bnb_03_50k_savepfp.df"
 BNB_URL_LIST = DF_DIR + "/bnb/bnb_50k_urls.txt"
