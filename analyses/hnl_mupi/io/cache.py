@@ -36,7 +36,7 @@ def swap_hnl_cache(main: dict, old: int, hnl: dict) -> dict:
     new = hnl["mass"]
     gone = {f"{p}{old}" for p in ("hnl", "hnlc", "hnlo")}
     out = dict(main)
-    for k in ("BASE", "FEAT"):
+    for k in ("BASE", "FEAT", "TRK"):
         out[k] = {s: v for s, v in main[k].items() if s != f"hnl{old}"} | {f"hnl{new}": hnl[k]}
     out["YIELDS"] = {st: {s: v for s, v in y.items() if s not in gone} | hnl["YIELDS"][st] for st, y in main["YIELDS"].items()}
     for k in ("SURV", "ROWS"):

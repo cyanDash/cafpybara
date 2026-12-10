@@ -32,8 +32,10 @@ def load_tlehit(file: str) -> pd.DataFrame:
     return t
 
 
-def _pair_tracks(df: pd.DataFrame, scored_only: bool = True):
+def _pair_tracks(df: pd.DataFrame, scored_only: bool = True, groups: tuple = ('long1', 'long2')):
     """``(ntuple, entry, slc, pfp)`` arrays of the long1 / long2 tracks of the slices where both are scored."""
+    if scored_only and tuple(groups) != ('long1', 'long2'):
+        raise ValueError('the BDT scores are those of long1 / long2: pass scored_only=False')
     if scored_only:
         ok1, ok2 = scored_tracks(df)
         both = ok1 & ok2
@@ -41,7 +43,7 @@ def _pair_tracks(df: pd.DataFrame, scored_only: bool = True):
         both = np.ones(len(df), bool)
     ix = df.index
     out = []
-    for g in ('long1', 'long2'):
+    for g in groups:
         tid = df[(g, 'tindex', '', '', '', '')].to_numpy(float)
         sel = both & np.isfinite(tid)
         out.append(pd.MultiIndex.from_arrays([ix.get_level_values(0)[sel], ix.get_level_values(1)[sel], ix.get_level_values(2)[sel],
@@ -49,9 +51,9 @@ def _pair_tracks(df: pd.DataFrame, scored_only: bool = True):
     return out
 
 
-def tle_tracks(df: pd.DataFrame, hits: pd.DataFrame, scored_only: bool = True) -> list[dict]:
+def tle_tracks(df: pd.DataFrame, hits: pd.DataFrame, scored_only: bool = True, groups: tuple = ('long1', 'long2')) -> list[dict]:
     """Track dicts ``id=(ntuple, entry, slc, pfp, pdg), pdg, rr, dedx, pitch, best_plane`` for :func:`tle_energy.tle_momentum` (hits sorted by rr)."""
-    wanted = pd.MultiIndex.from_tuples(sorted(set(out for ix in _pair_tracks(df, scored_only) for out in ix)), names=_TRK)
+    wanted = pd.MultiIndex.from_tuples(sorted(set(out for ix in _pair_tracks(df, scored_only, groups) for out in ix)), names=_TRK)
     if len(wanted) == 0 or hits.empty:
         return []
     h = hits[hits.index.droplevel('hit').isin(wanted)].reset_index()
@@ -65,10 +67,10 @@ def tle_tracks(df: pd.DataFrame, hits: pd.DataFrame, scored_only: bool = True) -
     return tracks
 
 
-def attach_tle(df: pd.DataFrame, results: dict) -> pd.DataFrame:
+def attach_tle(df: pd.DataFrame, results: dict, groups: tuple = ('long1', 'long2')) -> pd.DataFrame:
     """Add ``(g, 'tle', 'p_muon' | 'p_pion')`` [GeV/c] to ``df`` from ``{id: P}``; NaN where there is no value (P <= 0 or the track was not run)."""
     ix = df.index
-    for g in ('long1', 'long2'):
+    for g in groups:
         tid = df[(g, 'tindex', '', '', '', '')].to_numpy(float)
         n0, n1, n2 = (ix.get_level_values(i).to_numpy() for i in range(3))
         for pdg, name in HYPOTHESES.items():

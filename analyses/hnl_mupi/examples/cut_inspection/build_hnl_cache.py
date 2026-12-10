@@ -79,7 +79,8 @@ def main():
     for m in todo:
         path = config.sample_paths((m,), test=a.test)[f"hnl{m}"]
         df, pot, info = ana.load_mchnl(url(path), preprocess_fn=ana.preprocess_mchnl_pfp, max_events=ns["MAX_EVENTS"], pidfeat=False)
-        hnl[m] = dict(path=path, pot=pot, info=info, feat=ana.pfp_features(df), base=ana.collapse_pfp(df),
+        feat = ana.pfp_features(df)
+        hnl[m] = dict(path=path, pot=pot, info=info, feat=feat, trk=ana.candidate_tracks(df, feat), base=ana.collapse_pfp(df),
                       hdr=ana.load_dfs(url(path), ["hdr"])["hdr"])
         del df
         print(f"loaded m{m}: {len(hnl[m]['base'])} slices", flush=True)
@@ -109,7 +110,7 @@ def main():
         plot_dir = plot_root / f"m{m}"
         plot_dir.mkdir(parents=True, exist_ok=True)
         ns.update(MASSES=(m,), PLOT_DIR=plot_dir, FROM_CACHE=False, THR=dict(ana.PFP_CUTS),
-                  BASE={**bkg, f"hnl{m}": h["base"]}, FEAT={f"hnl{m}": h["feat"]},
+                  BASE={**bkg, f"hnl{m}": h["base"]}, FEAT={f"hnl{m}": h["feat"]}, TRK={f"hnl{m}": h["trk"]},
                   POT_HNL={m: h["pot"]}, HNL_INFO={m: h["info"]}, HDR={m: h["hdr"]},
                   HNL_SCALE={m: ana.HNL_DISPLAY_SCALE.get(m, 1)}, HNL_SCALE_PHASE={m: 1},
                   **{k: main_c[k] for k in ("POT_BNB", "POT_DATA", "NGATES_ON", "NGATES_OFF", "N_COH_BNB", "N_COH_ENR")})
@@ -134,7 +135,8 @@ def main():
         base = h["base"][keep]
         feat = h["feat"][h["feat"].index.droplevel(ana.PFP_LEVEL).isin(base.index)]
         assert feat.index.droplevel(ana.PFP_LEVEL).nunique() == len(base)
-        payload = dict(mass=m, BASE=base, FEAT=feat,
+        trk = h["trk"][h["trk"].index.droplevel(ana.PFP_LEVEL).isin(base.index)]
+        payload = dict(mass=m, BASE=base, FEAT=feat, TRK=trk,
                        YIELDS={st: {f"{p}{m}": (ns["_wsum"](st, f"{p}{m}"), int(ns["PASS"][st][f"{p}{m}"].sum())) for p in ("hnl", "hnlc", "hnlo")} for st in stages},
                        SURV=tables[f"hnl_m{m}"], ROWS=np.flatnonzero(keep), HNL_INFO=h["info"], POT_HNL=h["pot"], HDR=h["hdr"])
         meta = dict(version=ns["CACHE_VERSION"], cuts=ns["CACHE_META"]["cuts"], test=a.test, mass=m, max_events=ns["MAX_EVENTS"],

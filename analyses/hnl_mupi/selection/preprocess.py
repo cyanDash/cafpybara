@@ -41,7 +41,7 @@ from ....core.preprocess import (
 
 __all__ = [
     'TRACK_SCORE', 'SLICE_LEVELS', 'PFP_LEVEL', 'PFP_CUTS', 'in_high_yz', 'pfp_col', 'track_like',
-    'pfp_features', 'pfp_flags', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
+    'pfp_features', 'pfp_flags', 'candidate_tracks', 'add_mip_pair', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
     'fix_bfm_flashtime_mcbnb', 'fix_bfm_flashtime_mchnl',
     'MCHNL_PDS_CABLE_LENGTH_US', 'MCHNL_PERIOD_CALIB', 'MCHNL_OFFSET_CALIB',
     'preprocess_mcbnb', 'preprocess_mchnl', 'preprocess_mcbnb_pfp', 'preprocess_mchnl_pfp',
@@ -259,7 +259,8 @@ def _track_contained(g: pd.DataFrame, margin: float) -> pd.Series:
     return pd.Series(cont, index=g.index, dtype=float).where(g.trk.len.notna())
 
 
-def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margin']) -> pd.DataFrame:
+def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margin'],
+               groups: tuple = ('long1', 'long2'), suffix: str = '') -> pd.DataFrame:
     """Reconstructed |t| of the two longest tracks, as for coherent pion production.
 
     |t| = |sum p_T|^2 + (sum (E - p_z))^2 [GeV^2]: the neutrino along z with
@@ -270,10 +271,12 @@ def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margi
     of the mu-pi pair w.r.t. the beam axis z, |sum p_T| [GeV]), ``reco_mass`` (the mu-pi
     invariant mass [GeV], i.e. the HNL mass for signal; same momenta, no swap) and, per
     track group, ``trk_contained`` and ``p_reco`` (the momentum used, GeV).
+
+    ``groups``: the (muon, pion) track groups to use; ``suffix`` is appended to the slice-level column names.
     """
     E = 0.0
     sum_px = sum_py = sum_pz = 0.0
-    for g, hyp, m in (('long1', 'muon', _M_MUON), ('long2', 'pion', _M_PION)):
+    for g, hyp, m in ((groups[0], 'muon', _M_MUON), (groups[1], 'pion', _M_PION)):
         grp = df[g]
         cont = _track_contained(grp, contain_margin)
         p = grp.trk.rangeP['p_' + hyp].astype(float).where(cont == 1, grp.trk.mcsP['fwdP_' + hyp].astype(float))
@@ -285,9 +288,9 @@ def add_reco_t(df: pd.DataFrame, contain_margin: float = PFP_CUTS['contain_margi
         sum_px = sum_px + p * d.x.astype(float)
         sum_py = sum_py + p * d.y.astype(float)
         sum_pz = sum_pz + p * d.z.astype(float)
-    df[('reco_t', '', '', '', '', '')] = (sum_px ** 2 + sum_py ** 2 + (E - sum_pz) ** 2).to_numpy()
-    df[('reco_pt', '', '', '', '', '')] = np.sqrt(sum_px ** 2 + sum_py ** 2).to_numpy()
-    df[('reco_mass', '', '', '', '', '')] = np.sqrt(((E ** 2) - (sum_px ** 2 + sum_py ** 2 + sum_pz ** 2)).clip(lower=0)).to_numpy()
+    df[('reco_t' + suffix, '', '', '', '', '')] = (sum_px ** 2 + sum_py ** 2 + (E - sum_pz) ** 2).to_numpy()
+    df[('reco_pt' + suffix, '', '', '', '', '')] = np.sqrt(sum_px ** 2 + sum_py ** 2).to_numpy()
+    df[('reco_mass' + suffix, '', '', '', '', '')] = np.sqrt(((E ** 2) - (sum_px ** 2 + sum_py ** 2 + sum_pz ** 2)).clip(lower=0)).to_numpy()
     return df
 
 
@@ -325,6 +328,37 @@ def collapse_pfp(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFra
         out = _add_track_derived(out, g)
     out = add_reco_t(out, {**PFP_CUTS, **_pfp_overrides(thresholds)}['contain_margin'])
     return _mark_applied(out, name)
+
+
+def candidate_tracks(df: pd.DataFrame, feat: pd.DataFrame) -> pd.DataFrame:
+    """The ``pfp`` columns of every PFP that can be a MIP track under any thresholds (fitted track, daughter of the neutrino PFP):
+    what :func:`add_mip_pair` needs after the PFP-level frame ``df`` is gone. ``feat``: :func:`pfp_features` of ``df``."""
+    return df.loc[(feat.nu_d & feat.valid).to_numpy(), df.columns.get_level_values(0) == 'pfp']
+
+
+def add_mip_pair(base: pd.DataFrame, trk: pd.DataFrame, feat: pd.DataFrame, **over) -> pd.DataFrame:
+    """``base`` (one row per slice) with the ``long1_mip`` / ``long2_mip`` track groups: the longest and second-longest MIP track
+    (the ``n_mip`` flag of :func:`pfp_flags` at the thresholds ``over``), with the same sub-columns as ``long1`` / ``long2``, plus
+    ``reco_t_mip``, ``reco_pt_mip`` and ``reco_mass_mip`` (:func:`add_reco_t`; ``long1_mip`` = muon). NaN where the slice has no such track.
+
+    ``trk``: :func:`candidate_tracks`; ``feat``: :func:`pfp_features`, both of the same PFP-level frame. Returns a new frame;
+    call it again after changing a good-track or MIP threshold.
+    """
+    c = {**PFP_CUTS, **over}
+    mip = pfp_flags(feat, **c)['n_mip']
+    rows = mip.index[mip.to_numpy()]
+    rows = rows[_slice_index(rows).isin(base.index)]
+    if not rows.isin(trk.index).all():
+        raise ValueError('add_mip_pair: MIP tracks missing from trk; trk and feat are not of the same frame')
+    srt = trk[trk.index.isin(rows)].sort_values(pfp_col('pfp.trk.len'), ascending=False, kind='stable')   # ties as in pfp_counts
+    first = ~_slice_index(srt.index).duplicated()
+    rest = srt[~first]
+    pair = (('long1_mip', srt[first]), ('long2_mip', rest[~_slice_index(rest.index).duplicated()]))
+    old = [k for k in base.columns if k[0] in ('long1_mip', 'long2_mip', 'reco_t_mip', 'reco_pt_mip', 'reco_mass_mip')]
+    out = pd.concat([base.drop(columns=old)] + [_rank_group(t, g).reindex(base.index) for g, t in pair], axis=1)
+    for g, _ in pair:
+        out = _add_track_derived(out, g)
+    return add_reco_t(out, c['contain_margin'], groups=('long1_mip', 'long2_mip'), suffix='_mip')
 
 
 def _nan_flash_sentinel(df: pd.DataFrame) -> pd.DataFrame:
