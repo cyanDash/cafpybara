@@ -36,10 +36,11 @@ THRESHOLD_CUT = {
     "mip_chi2p_min":     ("mip", "MIP track chi2_p (per point, plane 2) >"),
     "shw_score":         ("no_shower", "primary shower: 0 < trackScore <"),
     "shw_min_energy":    ("no_shower", "primary shower energy > [GeV]"),
+    "shw_max_dist_vtx":  ("no_shower", "primary shower start-to-vertex distance < [cm]"),
     "open_angle_max":    ("open_angle", "MIP-pair opening angle < [deg]"),
     "contain_margin":    ("contained", "track ends at least this far inside the TPC [cm]"),
-    "michel_score":      ("no_michel", "Michel-like: 0 < trackScore <"),
-    "michel_max_energy": ("no_michel", "Michel-like visible energy < [GeV]"),
+    "michel_score":      ("no_michel", "Michel-like: MIP track with trackScore <"),
+    "michel_max_len":    ("no_michel", "Michel-like MIP track length < [cm]"),
 }
 
 

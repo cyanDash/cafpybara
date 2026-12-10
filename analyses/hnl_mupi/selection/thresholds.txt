@@ -12,4 +12,4 @@ shw_min_energy = 1   # no_shower: primary shower energy > [GeV]; FOM300 0.00281 
 open_angle_max = 30   # open_angle: MIP-pair opening angle < [deg]; FOM300 0.00665 (peak 0.00732), B_n=1576; set by hand to 30 (auto pick 20): m365 FOM peaks at 30, m300 loses 8%
 contain_margin = 2   # contained: track ends at least this far inside the TPC [cm]; FOM300 0.00382 (peak 0.00382), B_n=200
 michel_score = 0.6   # no_michel: Michel-like: 0 < trackScore <; FOM300 0.00453 (peak 0.00453), B_n=32
-michel_max_energy = 0.3   # no_michel: Michel-like visible energy < [GeV]; FOM300 0.00453 (peak 0.00456), B_n=32
+michel_max_len = 25   # no_michel: Michel-like MIP track length < [cm]; user choice 2026-12-09 (replaces the visible-energy cut)

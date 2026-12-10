@@ -41,7 +41,7 @@ from ....core.preprocess import (
 
 __all__ = [
     'TRACK_SCORE', 'SLICE_LEVELS', 'PFP_LEVEL', 'PFP_CUTS', 'in_high_yz', 'pfp_col', 'track_like',
-    'pfp_features', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
+    'pfp_features', 'pfp_flags', 'pfp_counts', 'pfp_selection', 'collapse_pfp', 'add_reco_t',
     'fix_bfm_flashtime_mcbnb', 'fix_bfm_flashtime_mchnl',
     'MCHNL_PDS_CABLE_LENGTH_US', 'MCHNL_PERIOD_CALIB', 'MCHNL_OFFSET_CALIB',
     'preprocess_mcbnb', 'preprocess_mchnl', 'preprocess_mcbnb_pfp', 'preprocess_mchnl_pfp',
@@ -90,9 +90,10 @@ PFP_CUTS = dict(
     mip_chi2p_min=85.0,     # ... and chi2_p > this
     shw_score=0.5,          # primary shower: 0 < trackScore < this ...
     shw_min_energy=0.055,   # ... and energy > this (lower-energy ones may be Michels)
+    shw_max_dist_vtx=50.0,  # ... and start-to-reco-vertex distance < this
     contain_margin=5.0,     # contained: start and end this far inside the TPC
-    michel_score=0.6,       # Michel-like: 0 < trackScore < this ...
-    michel_max_energy=0.045,  # ... visible energy < this ...
+    michel_score=0.6,       # Michel-like: a MIP track with trackScore < this ...
+    michel_max_len=25.0,    # ... MIP track shorter than this [cm], with no daughters
                               # ... and no daughter PFPs
 )
 _TPC = dict(x=(-200.0, 200.0), y=(-200.0, 200.0), z=(0.0, 500.0))
@@ -158,6 +159,29 @@ def pfp_features(df: pd.DataFrame) -> pd.DataFrame:
     return f
 
 
+def pfp_flags(feat: pd.DataFrame, **over) -> pd.DataFrame:
+    """Per-PFP boolean flags behind the counts of :func:`pfp_counts` (same columns, same thresholds), indexed like ``feat``.
+    ``flags['n_good']`` marks the good tracks."""
+    c = {**PFP_CUTS, **over}
+    f = feat
+    nu_d, ts = f.nu_d.to_numpy(), f.ts.to_numpy()
+    good = nu_d & f.valid.to_numpy() & (ts > c['trk_score']) & (f.len.to_numpy() > c['min_len']) \
+        & (f.dist.to_numpy() < c['max_dist_vtx'])
+    mip = good & (f.len.to_numpy() > c['mip_min_len']) & (f.chi2mu.to_numpy() < c['mip_chi2mu_max']) \
+        & (f.chi2p.to_numpy() > c['mip_chi2p_min'])
+    shw = nu_d & (ts > 0) & (ts < c['shw_score']) & (f.shw_e.to_numpy() > c['shw_min_energy']) \
+        & (f.dist.to_numpy() < c['shw_max_dist_vtx'])
+    uncont = good & (~(f.edge.to_numpy() > c['contain_margin']) | f.highyz.to_numpy())
+    cathode = good & f.cathode.to_numpy()
+    cathode_trk = nu_d & f.valid.to_numpy() & f.cathode.to_numpy()
+    michel = mip & (ts < c['michel_score']) & (f.len.to_numpy() < c['michel_max_len']) \
+        & (f.nchild.to_numpy() == 0)
+
+    flags = pd.DataFrame({'n_good': good, 'n_mip': mip, 'n_shw': shw, 'n_uncontained': uncont,
+                          'n_cathode': cathode, 'n_cathode_trk': cathode_trk, 'n_michel': michel}, index=f.index)
+    return flags
+
+
 def pfp_counts(feat: pd.DataFrame, **over) -> pd.DataFrame:
     """Per-slice counts from the cuts on every neutrino-daughter PFP, from :func:`pfp_features`.
 
@@ -168,32 +192,20 @@ def pfp_counts(feat: pd.DataFrame, **over) -> pd.DataFrame:
     * ``n_mip``: good tracks with length > ``mip_min_len``, chi2_mu <
       ``mip_chi2mu_max`` and chi2_p > ``mip_chi2p_min`` (plane 2, per point);
     * ``n_shw``: primary showers, 0 < trackScore < ``shw_score`` with energy >
-      ``shw_min_energy``;
+      ``shw_min_energy`` and PFP start within ``shw_max_dist_vtx`` of the reco vertex;
     * ``mip_open_angle`` [deg]: between the two longest MIP tracks (NaN if < 2);
     * ``n_uncontained``: good tracks with an end less than ``contain_margin``
       inside the TPC or in the high y-z region;
     * ``n_cathode``: good tracks crossing the cathode (x = 0);
     * ``n_cathode_trk``: all valid neutrino-daughter tracks crossing the cathode (no quality cut: used by the
       early cathode cut, which needs no good-track thresholds);
-    * ``n_michel``: daughters with 0 < trackScore < ``michel_score``, visible
-      energy < ``michel_max_energy`` and no daughter PFPs.
+    * ``n_michel``: MIP tracks with trackScore < ``michel_score``, length <
+      ``michel_max_len`` [cm] and no daughter PFPs (track-length stand-in for
+      the calorimetric-energy cut of the cc1pi Michel veto).
     """
-    c = {**PFP_CUTS, **over}
     f = feat
-    nu_d, ts = f.nu_d.to_numpy(), f.ts.to_numpy()
-    good = nu_d & f.valid.to_numpy() & (ts > c['trk_score']) & (f.len.to_numpy() > c['min_len']) \
-        & (f.dist.to_numpy() < c['max_dist_vtx'])
-    mip = good & (f.len.to_numpy() > c['mip_min_len']) & (f.chi2mu.to_numpy() < c['mip_chi2mu_max']) \
-        & (f.chi2p.to_numpy() > c['mip_chi2p_min'])
-    shw = nu_d & (ts > 0) & (ts < c['shw_score']) & (f.shw_e.to_numpy() > c['shw_min_energy'])
-    uncont = good & (~(f.edge.to_numpy() > c['contain_margin']) | f.highyz.to_numpy())
-    cathode = good & f.cathode.to_numpy()
-    cathode_trk = nu_d & f.valid.to_numpy() & f.cathode.to_numpy()
-    michel = nu_d & (ts > 0) & (ts < c['michel_score']) & (f.vis.to_numpy() < c['michel_max_energy']) \
-        & (f.nchild.to_numpy() == 0)
-
-    flags = pd.DataFrame({'n_good': good, 'n_mip': mip, 'n_shw': shw, 'n_uncontained': uncont,
-                          'n_cathode': cathode, 'n_cathode_trk': cathode_trk, 'n_michel': michel}, index=f.index)
+    flags = pfp_flags(f, **over)
+    mip = flags['n_mip'].to_numpy()
     slc_levels = [i for i in range(f.index.nlevels) if i != PFP_LEVEL]
     out = flags.groupby(level=slc_levels).sum()
 

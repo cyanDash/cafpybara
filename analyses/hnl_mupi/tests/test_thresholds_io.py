@@ -73,5 +73,5 @@ def test_pyhf_inputs_have_hnlpi0_keys_and_the_limit_needs_its_error_key():
 def test_pretle_thresholds_are_mass_independent_and_match_the_cut_inspection_notebook():
     from cafpybara.analyses.hnl_mupi.selection import thresholds as T
     thr = T.read_thresholds(T.THRESHOLD_FILE.with_name("thresholds_pretle.txt"))
-    assert thr["michel_score"] == 0.6 and thr["michel_max_energy"] == 0.2
+    assert thr["michel_score"] == 0.6 and thr["michel_max_len"] == 25
     assert (thr["min_len"], thr["max_dist_vtx"], thr["mip_chi2mu_max"], thr["shw_min_energy"], thr["contain_margin"]) == (10, 15, 20, 0.055, 2)

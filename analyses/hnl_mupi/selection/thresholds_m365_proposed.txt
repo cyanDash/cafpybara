@@ -11,5 +11,5 @@ shw_min_energy = 0.055   # no_shower: primary shower energy > [GeV]
 open_angle_max = 30   # open_angle: MIP-pair opening angle < [deg]
 contain_margin = 2   # contained: track ends at least this far inside the TPC [cm]; not tuned: split boundary (contained / uncontained), fixed
 michel_score = 0.7   # no_michel: Michel-like: 0 < trackScore <; FOM365 0.00785 (peak 0.00785), B_n=199
-michel_max_energy = 0.2   # no_michel: Michel-like visible energy < [GeV]; FOM365 0.00752 (peak 0.00757), B_n=352
+michel_max_len = 25   # no_michel: Michel-like MIP track length < [cm]; user choice 2026-12-09 (replaces the visible-energy cut)
 # flash_time_min = -50   # flash_time: BCFM flashTime_calib lower edge [ns], proposed (was -250; upper edge 3500 unchanged). Commented out: not a key read_thresholds knows, the window is FLASH_TIME_WINDOW in analysis.py

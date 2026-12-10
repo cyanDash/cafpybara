@@ -42,11 +42,14 @@ def test_primary_shower_veto_counts_only_daughter_showers_above_threshold():
     assert c.n_shw == 1
 
 
-def test_michel_like_needs_low_energy_and_no_daughters():
-    c = counts({"pfp.id": 0, "pfp.trackScore": 0.3, "pfp.shw.bestplane_energy": 0.03},       # Michel-like
-               {"pfp.id": 1, "pfp.trackScore": 0.3, "pfp.shw.bestplane_energy": 0.10},       # too energetic
-               {"pfp.id": 2, "pfp.trackScore": 0.3, "pfp.shw.bestplane_energy": 0.03},       # has a child (next row)
-               {"pfp.id": 3, "pfp.parent": 2, "pfp.parent_is_primary": 0, "pfp.trackScore": 0.9})
+def test_michel_like_is_a_short_low_score_mip_with_no_daughters():
+    c = counts({"pfp.id": 0, "pfp.trackScore": 0.55, "pfp.trk.len": 20.0},        # Michel-like
+               {"pfp.id": 1, "pfp.trackScore": 0.55, "pfp.trk.len": 30.0},        # too long
+               {"pfp.id": 2, "pfp.trackScore": 0.9, "pfp.trk.len": 20.0},         # too track-like
+               {"pfp.id": 3, "pfp.trackScore": 0.3, "pfp.trk.len": 20.0},         # not a good track
+               {"pfp.id": 4, "pfp.trackScore": 0.55, "pfp.trk.len": 8.0},         # not a MIP candidate
+               {"pfp.id": 5, "pfp.trackScore": 0.55, "pfp.trk.len": 20.0},        # has a child (next row)
+               {"pfp.id": 6, "pfp.parent": 5, "pfp.parent_is_primary": 0, "pfp.trackScore": 0.9})
     assert c.n_michel == 1
 
 

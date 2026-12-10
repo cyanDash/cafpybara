@@ -62,8 +62,8 @@ SCANS = [
          "MIP-pair opening angle [deg]", np.linspace(0, 180, 61)),
     Scan("contain_margin", "contained", [0, 2, 5, 10, 15, 20, 30], True, "edge",
          "Track end distance inside TPC [cm]", np.linspace(-10, 60, 71)),
-    Scan("michel_max_energy", "no_michel", [0.015, 0.03, 0.045, 0.06, 0.09, 0.12, 0.2, 0.3, 0.5], True, "vis",
-         "Visible energy [GeV]", np.linspace(0, 0.3, 61)),
+    Scan("michel_max_len", "no_michel", [12, 15, 18, 20, 22, 25, 30, 40], True, "len",
+         "Michel-like track length [cm]", np.linspace(0, 60, 61)),
     Scan("michel_score", "no_michel", [0.51, 0.55, 0.6, 0.7, 0.8, 0.9, 1.0], True, "ts",
          "Track score", np.linspace(0, 1, 51)),
 ]
@@ -183,10 +183,12 @@ def candidates(sample: TuneSample, thr: dict, sc: Scan, hnl: bool, containment_l
         "mip_min_len": good & (f.len > p["min_len"]) & (f.dist < p["max_dist_vtx"]),
         "mip_chi2mu_max": good & (f.len > p["mip_min_len"]) & (f.dist < p["max_dist_vtx"]),
         "mip_chi2p_min": good & (f.len > p["mip_min_len"]) & (f.dist < p["max_dist_vtx"]),
-        "shw_min_energy": f.nu_d & (f.ts > 0) & (f.ts < p["shw_score"]),
+        "shw_min_energy": f.nu_d & (f.ts > 0) & (f.ts < p["shw_score"]) & (f.dist < p["shw_max_dist_vtx"]),
         "contain_margin": good & (f.len > p["min_len"]) & (f.dist < p["max_dist_vtx"]),
-        "michel_max_energy": f.nu_d & (f.ts > 0) & (f.ts < p["michel_score"]) & (f.nchild == 0),
-        "michel_score": f.nu_d & (f.ts > 0) & (f.nchild == 0) & (f.vis < p["michel_max_energy"]),
+        "michel_max_len": good & (f.len > p["mip_min_len"]) & (f.dist < p["max_dist_vtx"]) & (f.chi2mu < p["mip_chi2mu_max"])
+            & (f.chi2p > p["mip_chi2p_min"]) & (f.ts < p["michel_score"]) & (f.nchild == 0),
+        "michel_score": good & (f.len > p["mip_min_len"]) & (f.dist < p["max_dist_vtx"]) & (f.chi2mu < p["mip_chi2mu_max"])
+            & (f.chi2p > p["mip_chi2p_min"]) & (f.len < p["michel_max_len"]) & (f.nchild == 0),
     }[sc.param]
     f = f[sel.to_numpy()]
     s = slc.reindex(f.index.droplevel(PFP_LEVEL))
