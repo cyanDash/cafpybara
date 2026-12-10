@@ -32,10 +32,13 @@ def load_tlehit(file: str) -> pd.DataFrame:
     return t
 
 
-def _pair_tracks(df: pd.DataFrame):
+def _pair_tracks(df: pd.DataFrame, scored_only: bool = True):
     """``(ntuple, entry, slc, pfp)`` arrays of the long1 / long2 tracks of the slices where both are scored."""
-    ok1, ok2 = scored_tracks(df)
-    both = ok1 & ok2
+    if scored_only:
+        ok1, ok2 = scored_tracks(df)
+        both = ok1 & ok2
+    else:
+        both = np.ones(len(df), bool)
     ix = df.index
     out = []
     for g in ('long1', 'long2'):
@@ -46,9 +49,9 @@ def _pair_tracks(df: pd.DataFrame):
     return out
 
 
-def tle_tracks(df: pd.DataFrame, hits: pd.DataFrame) -> list[dict]:
+def tle_tracks(df: pd.DataFrame, hits: pd.DataFrame, scored_only: bool = True) -> list[dict]:
     """Track dicts ``id=(ntuple, entry, slc, pfp, pdg), pdg, rr, dedx, pitch, best_plane`` for :func:`tle_energy.tle_momentum` (hits sorted by rr)."""
-    wanted = pd.MultiIndex.from_tuples(sorted(set(out for ix in _pair_tracks(df) for out in ix)), names=_TRK)
+    wanted = pd.MultiIndex.from_tuples(sorted(set(out for ix in _pair_tracks(df, scored_only) for out in ix)), names=_TRK)
     if len(wanted) == 0 or hits.empty:
         return []
     h = hits[hits.index.droplevel('hit').isin(wanted)].reset_index()

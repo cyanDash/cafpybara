@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
-__all__ = ['survivor_table', 'hnl_file_table', 'attach_hnl_files']
+__all__ = ['survivor_table', 'survivor_flags', 'hnl_file_table', 'attach_hnl_files']
 
 
 def survivor_table(df: pd.DataFrame, label: str, hdr: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -33,6 +33,27 @@ def survivor_table(df: pd.DataFrame, label: str, hdr: pd.DataFrame | None = None
         h = hdr[['subrun_orig', 'cluster', 'proc']]
         t = t.join(h, on=['__ntuple', 'entry'])
     t['sample'] = label
+    return t
+
+
+def survivor_flags(df: pd.DataFrame, label: str, cuts, hdr: pd.DataFrame | None = None) -> pd.DataFrame:
+    """:func:`survivor_table` of **every** slice of ``df`` (the preselection), plus ``slice``, ``signal`` and one 0/1 column per cut.
+
+    The cut columns are cumulative, in the order of ``cuts``: 1 = the slice survived every cut up to and including that one, so the last
+    cut column is the final selection and the cut that removed a slice is the first column with 0. ``contained`` (``n_uncontained == 0``,
+    the split, not a cut) is added when the frame has it. ``hdr``: as in :func:`survivor_table` (HNL).
+    """
+    from ....core.selection import select
+    if not df.index.is_unique:
+        raise ValueError('the slice index of df is not unique; cannot map the cut survivors back to rows')
+    t = survivor_table(df, label, hdr)
+    t.insert(2, 'slice', df.index.get_level_values(2).to_numpy())
+    t['signal'] = df['signal'].to_numpy().ravel() if 'signal' in df.columns.get_level_values(0) else -1   # data: no truth category
+    st = select(df, cuts=cuts, savedict=True, check_preprocessed=False)
+    for c in cuts:
+        t[c.name] = df.index.isin(st[c.name].index).astype(int)
+    if ('n_uncontained', '', '', '', '', '') in df.columns:
+        t['contained'] = (df[('n_uncontained', '', '', '', '', '')].to_numpy(float).ravel() == 0).astype(int)
     return t
 
 
