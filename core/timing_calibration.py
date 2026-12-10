@@ -1,4 +1,6 @@
 from datetime import datetime
+from functools import partial
+from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
@@ -79,48 +81,52 @@ def data_correct_good(indf, good_dict, odict, pdict, frame_applied=False):
 # Run/period boundaries
 # ---------------------------------------------------------------------------
 
-tmin_run1 = datetime(2025, 2, 10, 0, 0, 0)
-tmax_run1 = datetime(2025, 7, 8, 23, 59, 59)
+# The boundaries are Fermilab wall-clock times; ``tdcRwm`` is a Unix time. Without the zone, ``.timestamp()`` used the machine's own
+# (UTC on JupyterHub/EAF, Chicago on the GPVMs), shifting every boundary by 5-6 h.
+_chicago = partial(datetime, tzinfo=ZoneInfo("America/Chicago"))
+
+tmin_run1 = _chicago(2025, 2, 10, 0, 0, 0)
+tmax_run1 = _chicago(2025, 7, 8, 23, 59, 59)
 
 tmin_period1a = tmin_run1.timestamp() * 1e9
-tmax_period1a = datetime(2025,2,16, 9,43,00).timestamp()*1e9
+tmax_period1a = _chicago(2025,2,16, 9,43,00).timestamp()*1e9
 
 tmin_period1b = tmax_period1a
-tmax_period1b = datetime(2025,2,16, 19,00,00).timestamp()*1e9
+tmax_period1b = _chicago(2025,2,16, 19,00,00).timestamp()*1e9
 
 tmin_period1c = tmax_period1b
-tmax_period1c = datetime(2025,2,20, 2,47,00).timestamp()*1e9
+tmax_period1c = _chicago(2025,2,20, 2,47,00).timestamp()*1e9
 
 tmin_period1d = tmax_period1c 
-tmax_period1d = datetime(2025, 4, 2, 16, 57, 0).timestamp() * 1e9
+tmax_period1d = _chicago(2025, 4, 2, 16, 57, 0).timestamp() * 1e9
 tmin_rotation = tmax_period1d
-tmax_rotation = datetime(2025, 4, 7, 16, 1, 00).timestamp() * 1e9
+tmax_rotation = _chicago(2025, 4, 7, 16, 1, 00).timestamp() * 1e9
 
 tmin_period3a = tmax_rotation
-tmax_period3a = datetime(2025, 4,23, 17,50,0).timestamp() *1e9
+tmax_period3a = _chicago(2025, 4,23, 17,50,0).timestamp() *1e9
 
 tmin_period3b = tmax_period3a
-tmax_period3b = datetime(2025,4,28,20,49,19).timestamp()*1e9
+tmax_period3b = _chicago(2025,4,28,20,49,19).timestamp()*1e9
 
 tmin_period3c = tmax_period3b
-tmax_period3c = datetime(2025, 4, 29, 17, 00, 00).timestamp() *1e9
+tmax_period3c = _chicago(2025, 4, 29, 17, 00, 00).timestamp() *1e9
 
 tmin_period3d = tmax_period3c
-tmax_period3d = datetime(2025, 5, 6, 9, 30,0).timestamp() *1e9
+tmax_period3d = _chicago(2025, 5, 6, 9, 30,0).timestamp() *1e9
 
 tmin_period3e = tmax_period3d
-tmax_period3e = datetime(2025, 5, 6, 15, 20,0).timestamp() *1e9 
+tmax_period3e = _chicago(2025, 5, 6, 15, 20,0).timestamp() *1e9 
 
 tmin_period3f = tmax_period3e
-tmax_period3f = datetime(2025, 6, 2, 15, 0,0).timestamp() *1e9
+tmax_period3f = _chicago(2025, 6, 2, 15, 0,0).timestamp() *1e9
 tmin_period4 = tmax_period3f
-tmax_period4 = datetime(2025, 6, 23, 18, 53, 0).timestamp() * 1e9
+tmax_period4 = _chicago(2025, 6, 23, 18, 53, 0).timestamp() * 1e9
 
 tmin_period5a = tmax_period4
-tmax_period5a = datetime(2025,6,26,13,00,00).timestamp() *1e9
+tmax_period5a = _chicago(2025,6,26,13,00,00).timestamp() *1e9
 
 tmin_period5b = tmax_period5a
-tmax_period5b = datetime(2025,6,26,21,40,00).timestamp() *1e9
+tmax_period5b = _chicago(2025,6,26,21,40,00).timestamp() *1e9
 
 tmin_period5c = tmax_period5b
 tmax_period5c = tmax_run1.timestamp() * 1e9

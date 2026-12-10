@@ -25,6 +25,8 @@ import pandas as pd
 from ....core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
                         load_mevprtl as _core_load_mevprtl, load_dfs, get_n_split)
 from ....core.selection import select
+from ....core import timing_calibration as tc
+from ....core.preprocess import is_fix_applied
 from ..selection.analysis import define_signal, define_signal_hnl, signal_dict
 from ..selection.preprocess import preprocess_mcbnb, preprocess_mchnl, preprocess_databnb, preprocess_dataoff
 
@@ -46,13 +48,19 @@ def _apply_spill_quality(file, df, pot, ngates, onbeam):
     hdr, spills, trig = t['hdr'], t['pot'], t['trigger']
     if 'FOM' not in spills.columns:
         raise ValueError(f"{file}: no FOM in the pot table; re-make it with the hnl_data_savepfp_spill config")
-    keep, info = sq.spill_quality(trig, spills, hdr=hdr)
+    # the timing calibration drops events of bad (or uncalibrated) run periods: their spills must not count either
+    periods = {}
+    if is_fix_applied(df, 'databnb_timing_calibration'):
+        periods = dict(include=list(tc.good_period_dict.values()), exclude=list(tc.bad_period_dict.values()))
+    keep, info = sq.spill_quality(trig, spills, hdr=hdr, **periods)
     pot = pot * info['pot_good'] / float(spills['TOR875'].sum())
     ngates = ngates * info['n_spills_good'] / info['n_spills']
     ev = df.index.droplevel(list(range(2, df.index.nlevels)))
     mask = keep.reindex(ev).fillna(False).to_numpy(dtype=bool)
     print(f"spill quality (on-beam): kept {info['n_events_kept']}/{info['n_events']} events, "
           f"{int(mask.sum())}/{len(df)} rows; short runs {info['short_runs']}")
+    print(f"run periods: {info['pot_out_of_period'] / float(spills['TOR875'].sum()):.2%} of the POT is in dropped periods and not counted; "
+          f"POT after all spill cuts {pot:.4e}")
     return df[mask], pot, ngates
 
 def _with_pidfeat(df, file, pidfeat):
@@ -161,6 +169,8 @@ def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spi
     if not spill_quality:
         df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
                                           cuts=cuts, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
+        if onbeam:
+            print("spill_quality=False: POT and gates are NOT corrected for bad spills or dropped run periods")
         return _with_pidfeat(df, file, pidfeat), pot, ngates
     df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
                                       cuts=None, offbeam_signal_value=signal_dict["offbeam"], **kwargs)

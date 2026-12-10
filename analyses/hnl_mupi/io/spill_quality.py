@@ -60,7 +60,7 @@ def short_run_windows(trigger, hdr, runs):
     return [(float(t[run == r].min()), float(t[run == r].max())) for r in runs]
 
 
-def spill_quality(trigger, pot, fom_min=FOM_MIN, min_run_min=MIN_RUN_MIN, hdr=None):
+def spill_quality(trigger, pot, fom_min=FOM_MIN, min_run_min=MIN_RUN_MIN, hdr=None, include=None, exclude=()):
     """Event keep mask and good-spill normalisation.
 
     Parameters
@@ -68,6 +68,8 @@ def spill_quality(trigger, pot, fom_min=FOM_MIN, min_run_min=MIN_RUN_MIN, hdr=No
     trigger : DataFrame with ``global_trigger_time`` [ns], indexed (__ntuple, entry).
     pot : per-spill DataFrame (TOR875, FOM, spill_time_sec, spill_time_nsec), indexed (__ntuple, entry, bnbinfo index).
     hdr : optional DataFrame with ``run`` on the trigger index; enables the short-run cut.
+    include, exclude : ``[(t_min, t_max)]`` in ns (Unix). Spills outside every ``include`` window (None: no restriction) or inside an
+        ``exclude`` window are bad. Used for the run periods the timing calibration drops, so that their POT is not counted.
 
     Returns ``(keep, info)``: ``keep`` is a boolean Series on ``trigger.index``;
     ``info`` has ``pot_good``, ``n_spills``, ``n_spills_good``, ``n_events``, ``n_events_kept``,
@@ -77,6 +79,10 @@ def spill_quality(trigger, pot, fom_min=FOM_MIN, min_run_min=MIN_RUN_MIN, hdr=No
     sp['spill_time'] = sp['spill_time_sec'] + sp['spill_time_nsec'] * 1e-9
     sp = sp.reset_index(drop=True)
     good = good_fom(sp['FOM'])
+    t_ns = (sp['spill_time'] * 1e9).to_numpy()
+    inside = lambda windows: np.logical_or.reduce([(t_ns >= lo) & (t_ns <= hi) for lo, hi in windows] + [np.zeros(len(t_ns), bool)])
+    in_period = (np.ones(len(sp), bool) if include is None else inside(include)) & ~inside(exclude)
+    good &= in_period
 
     tr = trigger['global_trigger_time'].astype(float)
     short, run = [], None
@@ -91,4 +97,5 @@ def spill_quality(trigger, pot, fom_min=FOM_MIN, min_run_min=MIN_RUN_MIN, hdr=No
         keep &= ~pd.Series(run.isin(short).to_numpy(), index=trigger.index)
     return keep, dict(pot_good=float(sp.loc[good, 'TOR875'].sum()), n_spills=len(sp),
                       n_spills_good=int(good.sum()), n_events=len(keep), n_events_kept=int(keep.sum()),
-                      n_fallback=n_fb, short_runs=short)
+                      n_fallback=n_fb, short_runs=short,
+                      pot_out_of_period=float(sp.loc[~in_period, 'TOR875'].sum()))
