@@ -23,7 +23,10 @@ class CutSpec:
         ``min < df.<variable> < max``.
     min, max : float
         Lower and upper bounds for variable/accessor cuts.
-        Default to ``-inf`` / ``+inf`` (i.e. open-ended).
+        Default to ``-inf`` / ``+inf`` (i.e. open-ended). Both are exclusive.
+    equal : scalar, optional
+        Equality cut for variable/accessor cuts: passes when the value ``== equal``
+        (meant for counts, flags and categories). Cannot be combined with ``min``/``max``.
     accessor : callable, optional
         ``lambda df: <Series>`` — use when column access is more
         complex than a simple tuple key. Cut passes when
@@ -43,12 +46,15 @@ class CutSpec:
     accessor: Callable = None
     fn: Callable = None
     label: str = None
+    equal: float = None
 
     def __post_init__(self):
         if self.fn is None and self.accessor is None and self.variable is None:
             raise ValueError(
                 f"CutSpec '{self.name}': at least one of variable, accessor, or fn must be set."
             )
+        if self.equal is not None and (self.fn is not None or self.min != -np.inf or self.max != np.inf):
+            raise ValueError(f"CutSpec '{self.name}': equal cannot be combined with min, max or fn.")
         if self.label is None:
             self.label = self.name
 

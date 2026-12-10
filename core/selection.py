@@ -20,6 +20,13 @@ per-analysis convenience wrapper (e.g. ``nuecc.selection.select`` defaults to
     cuts = modify_cut(DEFAULT_CUTS, "dedx", min=1.5, max=3.0)
     df_sel = select(df, cuts=cuts)
 
+**Equality cut** (counts, flags)::
+
+    CutSpec("trk_quality", accessor=lambda df: df.n_good, equal=2)
+
+To turn an existing interval cut into an equality one, reset its bounds:
+``modify_cut(cuts, "trk_quality", min=-np.inf, max=np.inf, equal=2)``.
+
 **Drop a cut**::
 
     from cafpybara.core.selection import drop_cuts
@@ -60,6 +67,8 @@ def _mask(df, spec):
     if spec.fn is not None:
         return spec.fn(df)
     series = spec.accessor(df) if spec.accessor is not None else reduce(getattr, spec.variable, df)
+    if spec.equal is not None:
+        return series == spec.equal
     return (series > spec.min) & (series < spec.max)
 
 
