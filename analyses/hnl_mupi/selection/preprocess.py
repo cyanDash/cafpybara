@@ -30,10 +30,13 @@ plausible-looking value.
 """
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pandas as pd
 
 from ....core import timing_calibration as tc
+from ....core.parallel import map_event_blocks
 from ....core.preprocess import (
     preprocess_mc, preprocess_data, fix_timing_calibration, fix_databnb_timing_calibration,
     _skip_if_applied, _mark_applied,
@@ -299,14 +302,21 @@ def _pfp_overrides(thresholds):
     return {k: v for k, v in (thresholds or {}).items() if k in PFP_CUTS}
 
 
-def collapse_pfp(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFrame:
+def collapse_pfp(df: pd.DataFrame, thresholds: dict | None = None, workers: int | None = None) -> pd.DataFrame:
     """One row per slice, with ``n_trk``, the PFP-selection counts and the ``long1``/``long2`` track groups.
 
     ``thresholds`` overrides :data:`PFP_CUTS` (see ``thresholds.read_thresholds``).
+    ``workers``: processes, on blocks of whole events; same rows in the same order for any value (``None``: the
+    loader's setting, see :mod:`cafpybara.core.parallel`).
     """
     name = 'pfp_collapse'
     if _skip_if_applied(df, name):
         return df
+    return _mark_applied(map_event_blocks(partial(_collapse_events, thresholds=thresholds), df, workers), name)
+
+
+def _collapse_events(df: pd.DataFrame, thresholds: dict | None) -> pd.DataFrame:
+    """:func:`collapse_pfp` of the whole events in ``df``."""
     trk = df[track_like(df)]
     srt = trk.sort_values(pfp_col('pfp.trk.len'), ascending=False, kind='stable')
     slc_of = _slice_index(srt.index)
@@ -327,7 +337,7 @@ def collapse_pfp(df: pd.DataFrame, thresholds: dict | None = None) -> pd.DataFra
     for g in ('long1', 'long2'):
         out = _add_track_derived(out, g)
     out = add_reco_t(out, {**PFP_CUTS, **_pfp_overrides(thresholds)}['contain_margin'])
-    return _mark_applied(out, name)
+    return out
 
 
 def candidate_tracks(df: pd.DataFrame, feat: pd.DataFrame) -> pd.DataFrame:

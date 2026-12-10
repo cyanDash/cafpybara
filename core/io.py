@@ -10,14 +10,21 @@ analysis supplies its own via a thin wrapper in
 from __future__ import annotations
 
 import gc
+from contextlib import contextmanager
+from functools import wraps
+from itertools import count
 
 import numpy as np
 import pandas as pd
+
+from .parallel import use_workers
 
 __all__ = ['xrootd_url', 'ensure_token', 'open_store', 'get_n_split', 'print_keys', 'load_dfs', 'load_mc', 'load_data',
            'correct_cosmic_weight_mevprtl_df', 'load_mevprtl']
 
 _UNSET = object()
+_OPEN: dict = {}          # path -> store opened for reading by an enclosing open_store block
+_IMAGE_ID = count()
 
 def xrootd_url(path):
     """``root://`` URL of a dCache file given by a ``/pnfs/sbnd/...`` path or a symlink into it
@@ -69,14 +76,34 @@ def ensure_token(min_hours: float = 1.0, path=None):
     return path
 
 
+@contextmanager
 def open_store(file, mode='r'):
-    """``pd.HDFStore`` for a local path, or for an xrootd URL (``root://...``).
+    """``pd.HDFStore`` for a local path, or for an xrootd URL (``root://...``), as a context manager.
+
+    Reentrant for reading: a nested ``open_store`` of the same file gets the store that is already open, so a URL
+    is downloaded once per outermost block. The store is closed when that block exits.
 
     A URL is streamed with fsspec into memory (``H5FD_CORE`` image, nothing is
     written to disk), so frames in dCache can be read where ``/pnfs`` is not
     mounted (e.g. JupyterHub). Needs an SBND bearer token (``BEARER_TOKEN_FILE``)
     and the whole file fits in memory.
     """
+    key = str(file)
+    if mode == 'r' and key in _OPEN:
+        yield _OPEN[key]
+        return
+    store = _new_store(file, mode)
+    if mode == 'r':
+        _OPEN[key] = store
+    try:
+        yield store
+    finally:
+        if _OPEN.get(key) is store:
+            del _OPEN[key]
+        store.close()
+
+
+def _new_store(file, mode):
     if not str(file).startswith('root://'):
         return pd.HDFStore(file, mode=mode)
     import fsspec
@@ -85,8 +112,19 @@ def open_store(file, mode='r'):
         while chunk := f.read(256 << 20):
             chunks.append(chunk)
     image = b''.join(chunks)
-    return pd.HDFStore(file.rsplit('/', 1)[-1], mode='r', driver='H5FD_CORE',
+    name = f"image{next(_IMAGE_ID)}_{file.rsplit('/', 1)[-1]}"     # unique: two open images must not share a name
+    return pd.HDFStore(name, mode='r', driver='H5FD_CORE',
                        driver_core_image=image, driver_core_backing_store=0)
+
+
+def single_open(loader):
+    """Loader decorator: the file is opened (a URL downloaded) once for the whole call, and ``workers=`` sets how many
+    processes the per-event steps may use (``None``: :func:`~.parallel.default_workers`)."""
+    @wraps(loader)
+    def wrapped(file, *args, workers: int | None = None, **kwargs):
+        with use_workers(workers), open_store(file):
+            return loader(file, *args, **kwargs)
+    return wrapped
 
 
 def get_n_split(file):
@@ -150,6 +188,7 @@ def load_dfs(file, keys2load, n_max_concat=10, start_split=0):
 # High-level loaders
 # ---------------------------------------------------------------------------
 
+@single_open
 def load_mc(
     file: str,
     rec_key: str,
@@ -269,6 +308,7 @@ def load_mc(
     return result, pot, ngen
 
 
+@single_open
 def load_data(
     file: str,
     rec_key: str,
@@ -429,6 +469,7 @@ def correct_cosmic_weight_mevprtl_df(indf_rec, indf_truth, indf_hdr):
     return indf_rec
 
 
+@single_open
 def load_mevprtl(
     file: str,
     rec_key: str,

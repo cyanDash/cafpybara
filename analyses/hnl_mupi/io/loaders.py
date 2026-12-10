@@ -10,6 +10,9 @@ the returned POT is the header POT up to the last kept event; otherwise it is
 scaled by the kept fraction of header events, which is only approximate: use
 it for layout, not for numbers.
 
+Every loader opens its file once (a ``root://`` URL is downloaded once) and takes ``workers``: processes for the
+PFP collapse (``None``: 8 on JupyterHub/EAF, 1 elsewhere; see :mod:`cafpybara.core.parallel`).
+
 ``load_mchnl`` pre-fills :func:`cafpybara.core.io.load_mevprtl` (as hnlpi0
 does) and returns ``(df, pot, info)`` with ``info = {'simU', 'hnlM'}``. Core
 adds ``weights_mc`` = flux x ray x decay weight of the slice's HNL, falling back
@@ -23,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from ....core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
-                        load_mevprtl as _core_load_mevprtl, load_dfs, get_n_split)
+                        load_mevprtl as _core_load_mevprtl, load_dfs, get_n_split, single_open)
 from ....core.selection import select
 from ....core import timing_calibration as tc
 from ....core.preprocess import is_fix_applied
@@ -116,6 +119,7 @@ def _load(file, preprocess_fn, define_signal_fn, cuts, max_events, **kwargs):
     return df, pot * frac, ngen * frac
 
 
+@single_open
 def load_mc(file: str, cuts=None, max_events: int | None = None,
             preprocess_fn=preprocess_mcbnb, define_signal_fn=define_signal, pidfeat: bool | None = None, **kwargs):
     """Load a BNB nu + cosmics ``*_savepfp`` frame. See :func:`cafpybara.core.io.load_mc`.
@@ -133,6 +137,7 @@ def load_mc(file: str, cuts=None, max_events: int | None = None,
     return df, pot, ngen
 
 
+@single_open
 def load_mchnl(file: str, cuts=None, max_events: int | None = None,
                preprocess_fn=preprocess_mchnl, define_signal_fn=define_signal_hnl, pidfeat: bool | None = None, **kwargs):
     """Load a MeVPrtl HNL ``*_savepfp`` frame. See :func:`cafpybara.core.io.load_mevprtl`.
@@ -154,6 +159,7 @@ def load_mchnl(file: str, cuts=None, max_events: int | None = None,
     return _with_pidfeat(df, file, pidfeat), pot * _kept_fraction(file, max_events, last_kept), info
 
 
+@single_open
 def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spill_quality: bool = True,
               pidfeat: bool | None = None, **kwargs):
     """Load a data ``*_savepfp`` frame (``hnl_data_savepfp``): on-beam BNB or off-beam+light.
@@ -197,6 +203,7 @@ def count_gen_cccoh(file: str) -> int:
     return int(ok.sum())
 
 
+@single_open
 def load_cccoh_enriched(file: str, **kwargs):
     """Load the CCCOH-enriched BNB frame (same layout as :func:`load_mc`) and keep only its CCCOH-in-FV slices.
 
