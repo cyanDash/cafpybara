@@ -29,7 +29,7 @@ def _hnl_weights(df):
 def cutflow(frames: dict, cuts, bkg: str = "bnb", weights: dict | None = None) -> pd.DataFrame:
     """Slices left after each cut.
 
-    For ``bkg``: weighted count per background category and in total. For every
+    For ``bkg``: weighted count (``weights_mc`` if the frame has it, else ones, times ``weights[bkg]``) per background category and in total. For every
     other sample: the number of HNL-matched slices and the efficiency relative
     to the first row (the cafpyana preselection). When the HNL frame has
     ``weights_mc`` (see :func:`~cafpybara.analyses.hnl_mupi.io.loaders.load_mchnl`), also
@@ -50,8 +50,8 @@ def cutflow(frames: dict, cuts, bkg: str = "bnb", weights: dict | None = None) -
                 for cat, entry in signal_categories.items():
                     if cat in ("hnl", "hnlcosmic", "offbeam"):
                         continue
-                    row[entry["label"]] = (df.signal == entry["value"]).sum() * w
-                row[f"{k} total"] = len(df) * w
+                    row[entry["label"]] = _hnl_weights(df)[(df.signal == entry["value"]).to_numpy()].sum() * w
+                row[f"{k} total"] = _hnl_weights(df).sum() * w
             else:
                 sig, sig0 = _hnl_signal(df), _hnl_signal(st["preselection"])
                 n, n0 = len(sig), len(sig0)
@@ -107,8 +107,8 @@ def eff_purity_flow(signal: dict, background: dict, cuts, sig_scale: dict, bkg_s
     """HNL efficiency and purity after each cut, cumulative, starting at the preselection.
 
     ``signal`` maps a label (e.g. ``"m300"``) to an HNL frame; only its HNL-matched
-    slices count (``hnlcosmic`` slices are dropped: those cosmics are already in the
-    background samples). ``background`` maps a label to a background frame (BNB MC,
+    slices count as signal (``hnlcosmic`` slices are dropped here; a caller that counts
+    them as background passes them as one of the ``background`` frames). ``background`` maps a label to a background frame (BNB MC,
     off-beam); every slice counts. Each slice is weighted by its ``weights_mc`` (ones
     if absent), times ``sig_scale[label]`` for a signal frame and ``bkg_scale`` for
     every background frame.

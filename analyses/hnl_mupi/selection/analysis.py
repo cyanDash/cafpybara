@@ -11,7 +11,7 @@ from ....core.classes import CutSpec
 
 __all__ = [
     'signal_categories', 'signal_dict', 'background_categories', 'hnl_categories',
-    'FLASH_TIME_WINDOW', 'DEFAULT_CUTS', 'TRACK_CUTS', 'ALL_CUTS', 'OPEN_ANGLE_MAX', 'track_cuts', 'in_fv', 'define_signal', 'define_signal_hnl',
+    'FLASH_TIME_WINDOW', 'DEFAULT_CUTS', 'TRACK_CUTS', 'ALL_CUTS', 'OPEN_ANGLE_MAX', 'track_cuts', 'in_fv', 'define_signal', 'define_signal_hnl', 'hnl_out_fv',
     'HNL_DISPLAY_SCALE', 'hnl_label', 'CUT_SHORT_LABELS', 'VERTEX_X_MIN', 'bdt_preselection',
 ]
 
@@ -24,7 +24,7 @@ __all__ = [
 # the same as the selection notebook.
 signal_categories = {
     "cosmic":    {"value": 8,  "label": r"Cosmic (no $\nu$ match)",     "color": "#8C8C8C"},
-    "nonFV":     {"value": 7,  "label": r"$\nu$ vertex outside FV",      "color": "#F2E640"},
+    "nonFV":     {"value": 7,  "label": "True vertex outside FV",          "color": "#F2E640"},
     "NC":        {"value": 6,  "label": "NC",                            "color": "#E69900"},
     "CCQE":      {"value": 1,  "label": "CC QE",                         "color": "#0073B3"},
     "CC2p2h":    {"value": 2,  "label": "CC 2p2h",                       "color": "#59B3E6"},
@@ -90,10 +90,24 @@ def define_signal(indf: pd.DataFrame) -> pd.DataFrame:
 
 
 def define_signal_hnl(indf: pd.DataFrame) -> pd.DataFrame:
-    """MeVPrtl HNL: ``hnl`` if the slice matches the HNL decay, else ``hnlcosmic``."""
+    """MeVPrtl HNL: ``hnl`` if the slice matches an HNL decay inside the FV, ``nonFV`` if the matched decay point
+    (``slc.prtl.position``, the generator truth) is outside it (same category and box as BNB neutrinos), else ``hnlcosmic``."""
     matched = (indf.slc.tmatch.idx >= 0).to_numpy()
-    indf["signal"] = np.where(matched, signal_dict["hnl"], signal_dict["hnlcosmic"]).astype(np.int16)
+    pos = indf.slc.prtl.position
+    if not np.isfinite(pos.x.to_numpy(float)[matched]).all():
+        raise ValueError("matched HNL slice without a true decay position")
+    infv = in_fv(pos.x, pos.y, pos.z).to_numpy()
+    signal = np.where(infv, signal_dict["hnl"], signal_dict["nonFV"])
+    indf["signal"] = np.where(matched, signal, signal_dict["hnlcosmic"]).astype(np.int16)
     return indf
+
+
+def hnl_out_fv(hnl_df: pd.DataFrame, scale: float) -> pd.DataFrame:
+    """The HNL-sample slices of the ``nonFV`` category, ``weights_mc`` times ``scale``, to be appended to a prediction stack
+    or background frame. ``scale`` = (POT of that frame's ``weights_mc``) / (HNL generator POT), over any later stack scale."""
+    out = hnl_df[hnl_df["signal"].to_numpy().ravel() == signal_dict["nonFV"]].copy()
+    out["weights_mc"] = out["weights_mc"].to_numpy(float).ravel() * scale
+    return out
 
 
 # ---------------------------------------------------------------------------
