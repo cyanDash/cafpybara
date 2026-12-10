@@ -66,19 +66,25 @@ def _apply_spill_quality(file, df, pot, ngates, onbeam):
           f"POT after all spill cuts {pot:.4e}")
     return df[mask], pot, ngates
 
-def _with_pidfeat(df, file, pidfeat):
-    """Attach the ``pidfeat`` table of ``file`` and the BDT scores to ``df`` (see :func:`..pid.pid_bdt.attach_pidfeat_file`).
+def _with_pid(preprocess_fn, file, pidfeat):
+    """``preprocess_fn``, with the PID features and BDT scores of ``file`` first added to its PFP rows
+    (:func:`..pid.pid_bdt.attach_pfp_pid`).
 
     ``pidfeat=None``: only if the file carries the table (silent otherwise); ``True``: required; ``False``: skip.
     """
     if pidfeat is False:
-        return df
+        return preprocess_fn
     from ..pid import pid_bdt
     if not pid_bdt.has_pidfeat(file):
         if pidfeat:
             raise ValueError(f"{file}: no pidfeat table; re-make it with a *_savepfp config that includes make_pidfeatdf")
-        return df
-    return pid_bdt.attach_pidfeat_file(df, file)
+        return preprocess_fn
+    table = pid_bdt.pfp_pid_table(file)
+
+    def fn(df):
+        df = pid_bdt.attach_pfp_pid(df, table)
+        return preprocess_fn(df) if preprocess_fn is not None else df
+    return fn
 
 
 REC_KEY = "rec"
@@ -128,12 +134,12 @@ def load_mc(file: str, cuts=None, max_events: int | None = None,
     :func:`~cafpybara.core.funcs.get_total_cov` needs; hnlpi0 sets the same
     column in its notebook.
 
-    ``pidfeat``: attach the hit-level PID features and BDT scores (``long1/long2 pidfeat``, ``bdt``) from the frame's ``pidfeat``
-    table; ``None`` = when the table is present, ``True`` = required, ``False`` = skip.
+    ``pidfeat``: attach the hit-level PID features and BDT scores from the frame's ``pidfeat`` table to every PFP before the
+    collapse, so each track group has ``(g, 'pidfeat', ...)`` and ``(g, 'bdt', ...)``; ``None`` = when the table is present, ``True`` = required, ``False`` = skip.
     """
+    preprocess_fn = _with_pid(preprocess_fn, file, pidfeat)
     df, pot, ngen = _load(file, preprocess_fn, define_signal_fn, cuts, max_events, **kwargs)
     df[WEIGHT_COL] = 1.0
-    df = _with_pidfeat(df, file, pidfeat)
     return df, pot, ngen
 
 
@@ -146,17 +152,18 @@ def load_mchnl(file: str, cuts=None, max_events: int | None = None,
     (``histpotdf``), to be used with ``weights_mc``; ``info`` is
     ``{'simU', 'hnlM'}``. ``pidfeat``: as in :func:`load_mc`.
     """
+    preprocess_fn = _with_pid(preprocess_fn, file, pidfeat)
     if max_events is None:
         df, pot, info = _core_load_mevprtl(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn,
                                            define_signal_fn=define_signal_fn, mevprtl_key=MEVPRTL_KEY,
                                            cuts=cuts, **kwargs)
-        return _with_pidfeat(df, file, pidfeat), pot, info
+        return df, pot, info
     last_kept = []
     df, pot, info = _core_load_mevprtl(file, rec_key=REC_KEY,
                                        preprocess_fn=_first_events(preprocess_fn, max_events, last_kept),
                                        define_signal_fn=define_signal_fn, mevprtl_key=MEVPRTL_KEY,
                                        cuts=cuts, **kwargs)
-    return _with_pidfeat(df, file, pidfeat), pot * _kept_fraction(file, max_events, last_kept), info
+    return df, pot * _kept_fraction(file, max_events, last_kept), info
 
 
 @single_open
@@ -172,16 +179,16 @@ def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spi
     """
     if preprocess_fn is None:
         preprocess_fn = preprocess_databnb if onbeam else preprocess_dataoff
+    preprocess_fn = _with_pid(preprocess_fn, file, pidfeat)
     if not spill_quality:
         df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
                                           cuts=cuts, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
         if onbeam:
             print("spill_quality=False: POT and gates are NOT corrected for bad spills or dropped run periods")
-        return _with_pidfeat(df, file, pidfeat), pot, ngates
+        return df, pot, ngates
     df, pot, ngates = _core_load_data(file, rec_key=REC_KEY, preprocess_fn=preprocess_fn, onbeam=onbeam,
                                       cuts=None, offbeam_signal_value=signal_dict["offbeam"], **kwargs)
     df, pot, ngates = _apply_spill_quality(file, df, pot, ngates, onbeam)
-    df = _with_pidfeat(df, file, pidfeat)
     return (select(df, cuts=cuts) if cuts is not None else df), pot, ngates
 
 

@@ -4,6 +4,8 @@ import pandas as pd
 import pytest
 
 from cafpybara.analyses.hnl_mupi.pid import pid_bdt
+from cafpybara.analyses.hnl_mupi.selection import preprocess as pp
+from frames import frame, neutrino_pfp
 
 
 def _frame(path, with_pidfeat=True):
@@ -39,3 +41,34 @@ def test_attach_joins_on_event_slice_pfp(tmp_path):
     got = out[("long1", "pidfeat", "nhit", "", "", "")].to_numpy()
     assert got[0] == 1.0 and got[1] == 1.0 and np.isnan(got[2])
     assert np.isnan(out[("long2", "pidfeat", "nhit", "", "", "")]).all()
+
+
+def test_pfp_scores_follow_every_track_group(tmp_path):
+    """Scores attached to the PFP rows reach long1/long2 and the MIP pair; a missing track reads as "no score"."""
+    # slice 0: the longest track fails the MIP chi2, so the MIP pair is not long1/long2. slice 1: one track only.
+    pfps = frame({0: [{"pfp.trk.len": 90.0, "pfp.trk.chi2pid.I2.chi2_muon": 50.0}, {"pfp.trk.len": 60.0},
+                      {"pfp.trk.len": 40.0}, neutrino_pfp(9)],
+                  1: [{"pfp.trk.len": 50.0}, neutrino_pfp(9)]})
+    ix = pfps.index[pfps[("pfp", "trackScore", "", "", "", "")] > 0.5]
+    cols = pd.MultiIndex.from_tuples([pid_bdt._FEAT_COLS[n] for n in pid_bdt._FEATURES])
+    values = np.repeat(1.0 + np.arange(len(ix))[:, None], len(cols), axis=1)          # row i holds i + 1
+    f = str(tmp_path / "x.df")
+    with pd.HDFStore(f, "w") as s:
+        s["split"] = pd.DataFrame({"n_split": [1]})
+        s["pidfeat_0"] = pd.DataFrame(values, index=ix, columns=cols)
+    table = pid_bdt.pfp_pid_table(f, workers=1)
+    pd.testing.assert_frame_equal(pid_bdt.pfp_pid_table(f, workers=3), table)
+
+    df = pid_bdt.attach_pfp_pid(pfps, table)
+    feat = pp.pfp_features(df)
+    base = pp.collapse_pfp(df.copy(), workers=1)
+    base = pp.add_mip_pair(base, pp.candidate_tracks(df, feat), feat)
+    nhit = lambda g: base[(g, "pidfeat", "nhit", "", "", "")].to_numpy()
+    np.testing.assert_array_equal(nhit("long1"), [1, 4])
+    np.testing.assert_array_equal(nhit("long2"), [2, np.nan])
+    np.testing.assert_array_equal(nhit("long1_mip"), [2, 4])
+    np.testing.assert_array_equal(nhit("long2_mip"), [3, np.nan])
+    for g in ("long1", "long2", "long1_mip", "long2_mip"):
+        score = base[(g, "bdt", "mupi", "", "", "")].to_numpy()
+        assert np.isfinite(score).all()
+        assert (score[np.isnan(nhit(g))] == -999.0).all()

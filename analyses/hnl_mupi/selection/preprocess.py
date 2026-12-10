@@ -250,6 +250,8 @@ def _add_track_derived(df: pd.DataFrame, name: str) -> pd.DataFrame:
         (g.trk.start[a] - df.slc.vertex[a]) ** 2 for a in 'xyz'))
     pid = g.trk.chi2pid.I2
     df[(name, 'chi2_mu_over_pi_pl2', '', '', '', '')] = pid.chi2_muon / pid.chi2_pion
+    for col in [c for c in df.columns if c[0] == name and c[1] == 'bdt']:
+        df[col] = df[col].fillna(-999.0)          # no track, or no features: the "no score" value of pid_bdt.bdt_score
     return df
 
 

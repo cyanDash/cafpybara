@@ -14,7 +14,7 @@ from contextlib import contextmanager
 import numpy as np
 import pandas as pd
 
-__all__ = ['default_workers', 'current_workers', 'use_workers', 'event_blocks', 'map_event_blocks']
+__all__ = ['default_workers', 'current_workers', 'use_workers', 'event_blocks', 'map_event_blocks', 'map_row_blocks']
 
 EAF_WORKERS = 8
 _workers = None          # set by use_workers
@@ -73,19 +73,9 @@ def _run_block(bounds):
     return fn(df.iloc[bounds[0]:bounds[1]])
 
 
-def map_event_blocks(fn, df: pd.DataFrame, workers: int | None = None) -> pd.DataFrame:
-    """``fn(df)`` computed on blocks of whole events in ``workers`` forked processes, joined in input order.
-
-    ``fn`` must treat every event on its own. ``workers=None``: :func:`current_workers`.
-    Serial for ``workers <= 1``, for a single event and inside a daemon process (which cannot have children).
-    """
+def _fork_map(fn, df: pd.DataFrame, blocks) -> pd.DataFrame:
+    """``fn`` of each ``(start, stop)`` row block of ``df`` in a forked process, joined in block order."""
     global _job
-    workers = current_workers() if workers is None else int(workers)
-    if workers <= 1 or len(df) == 0 or mp.current_process().daemon:
-        return fn(df)
-    blocks = event_blocks(df.index, workers)
-    if len(blocks) == 1:
-        return fn(df)
     _job = (fn, df)
     try:
         # an executor, not mp.Pool: a killed worker (out of memory) raises instead of hanging
@@ -94,3 +84,29 @@ def map_event_blocks(fn, df: pd.DataFrame, workers: int | None = None) -> pd.Dat
     finally:
         _job = None
     return pd.concat(parts)
+
+
+def _serial(df: pd.DataFrame, workers: int) -> bool:
+    return workers <= 1 or len(df) == 0 or mp.current_process().daemon
+
+
+def map_event_blocks(fn, df: pd.DataFrame, workers: int | None = None) -> pd.DataFrame:
+    """``fn(df)`` computed on blocks of whole events in ``workers`` forked processes, joined in input order.
+
+    ``fn`` must treat every event on its own. ``workers=None``: :func:`current_workers`.
+    Serial for ``workers <= 1``, for a single event and inside a daemon process (which cannot have children).
+    """
+    workers = current_workers() if workers is None else int(workers)
+    if _serial(df, workers):
+        return fn(df)
+    blocks = event_blocks(df.index, workers)
+    return fn(df) if len(blocks) == 1 else _fork_map(fn, df, blocks)
+
+
+def map_row_blocks(fn, df: pd.DataFrame, workers: int | None = None) -> pd.DataFrame:
+    """As :func:`map_event_blocks` for an ``fn`` that treats every row on its own: blocks of equal size."""
+    workers = current_workers() if workers is None else int(workers)
+    if _serial(df, workers) or len(df) < 2:
+        return fn(df)
+    edges = np.linspace(0, len(df), min(workers, len(df)) + 1).astype(int)
+    return _fork_map(fn, df, list(zip(edges[:-1], edges[1:])))

@@ -9,12 +9,15 @@ from __future__ import annotations
 import pickle
 from pathlib import Path
 
+from functools import partial
+
 import numpy as np
 import pandas as pd
 
-from ....core.io import load_dfs
+from ....core.io import load_dfs, get_n_split
+from ....core.parallel import map_row_blocks
 
-__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'attach_pidfeat_tables', 'pidfeat_source', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores']
+__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'attach_pidfeat_tables', 'pidfeat_source', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores', 'pfp_pid_table', 'attach_pfp_pid']
 
 MODEL_DIR = Path(__file__).with_name("models")
 MODELS = {"mupi": "bdtg_model_muon_pion_recalo.pkl",
@@ -109,6 +112,50 @@ def has_pidfeat(file: str) -> bool:
     from ....core.io import open_store
     with open_store(file) as store:
         return any(k.lstrip("/").startswith("pidfeat") for k in store.keys())
+
+
+def _pfp_col(group: str, name: str) -> tuple:
+    return ("pfp", group, name, "", "", "")
+
+
+def _score_rows(feat: pd.DataFrame, models: dict) -> pd.DataFrame:
+    return pd.DataFrame({_pfp_col("bdt", name): bdt_score(feat[PROTON_INPUTS if name == "proton" else MUPI_INPUTS], m)
+                         for name, m in models.items()}, index=feat.index)
+
+
+def pfp_pid_table(file: str, models=("mupi", "mupi_gen1", "proton"), workers: int | None = None) -> pd.DataFrame:
+    """The ``pidfeat`` table of ``file`` with its BDT scores, one row per track-like PFP, indexed
+    ``(__ntuple, entry, slc, pfp)`` like the PFP rows of the same file's ``rec`` table.
+
+    Columns ``('pfp', 'pidfeat', <feature>)`` and ``('pfp', 'bdt', <model>)``. The scoring runs in ``workers``
+    processes (``None``: the loader's setting, see :mod:`cafpybara.core.parallel`).
+    """
+    t = load_dfs(file, ["pidfeat"], n_max_concat=get_n_split(file))["pidfeat"]
+    ix = pd.MultiIndex.from_arrays([t.index.get_level_values(i) for i in range(4)])
+    assert ix.is_unique, f"{file}: the pidfeat index does not identify a PFP"
+    feat = pd.DataFrame({n: t[_FEAT_COLS[n]].to_numpy(float) for n in _FEATURES}, index=ix)
+    loaded = {name: load_model(name) for name in models}          # before the fork: the workers inherit them
+    scores = map_row_blocks(partial(_score_rows, models=loaded), feat, workers)
+    feat.columns = pd.MultiIndex.from_tuples([_pfp_col("pidfeat", n) for n in _FEATURES])
+    return pd.concat([feat, scores], axis=1)
+
+
+def attach_pfp_pid(df: pd.DataFrame, table: pd.DataFrame) -> pd.DataFrame:
+    """Add the columns of :func:`pfp_pid_table` to the PFP-level frame ``df`` of the same file, in place
+    (NaN on PFPs without a row, i.e. not track-like).
+
+    Done before the PFP -> slice collapse, so every track group picked from the PFP rows (``long1``, ``long2_mip``,
+    ...) carries them as ``(g, 'pidfeat', <feature>)`` and ``(g, 'bdt', <model>)``.
+    """
+    ix = pd.MultiIndex.from_arrays([df.index.get_level_values(i) for i in range(4)])
+    pos = table.index.get_indexer(ix)
+    found = pos >= 0
+    for col in table.columns:
+        values = np.full(len(df), np.nan)
+        values[found] = table[col].to_numpy()[pos[found]]
+        df[col] = values
+    print(f"pidfeat: {int(found.sum())} PFP rows of {len(df)} have features ({len(table)} in the table)")
+    return df
 
 
 def attach_pidfeat_file(df: pd.DataFrame, file: str, groups=("long1", "long2")) -> pd.DataFrame:
