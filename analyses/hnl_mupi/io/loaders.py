@@ -27,10 +27,10 @@ from ....core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
 from ....core.selection import select
 from ....core import timing_calibration as tc
 from ....core.preprocess import is_fix_applied
-from ..selection.analysis import define_signal, define_signal_hnl, signal_dict
+from ..selection.analysis import define_signal, define_signal_hnl, signal_dict, in_fv
 from ..selection.preprocess import preprocess_mcbnb, preprocess_mchnl, preprocess_databnb, preprocess_dataoff
 
-__all__ = ['load_mc', 'load_mchnl', 'load_data']
+__all__ = ['load_mc', 'load_mchnl', 'load_data', 'count_gen_cccoh', 'load_cccoh_enriched']
 
 
 def _apply_spill_quality(file, df, pot, ngates, onbeam):
@@ -177,3 +177,33 @@ def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spi
     df, pot, ngates = _apply_spill_quality(file, df, pot, ngates, onbeam)
     df = _with_pidfeat(df, file, pidfeat)
     return (select(df, cuts=cuts) if cuts is not None else df), pot, ngates
+
+
+# ---------------------------------------------------------------------------
+# CCCOH-enriched BNB sample (cccohpion): normalised to the BNB MC by generated counts, not by POT
+# ---------------------------------------------------------------------------
+
+def count_gen_cccoh(file: str) -> int:
+    """Generated CC coherent neutrinos (``genie_mode == 3``) with the truth vertex in the FV, from the ``mcnu`` table of ``file``.
+
+    ``mcnu`` is the generator-level neutrino table: it is not cut by the cafpyana preselection (events with no preselected slice
+    are in it). The same truth definition as the ``CCCOH`` category of :func:`~..selection.analysis.define_signal`. In the BNB MC the
+    TPC generator filter keeps every neutrino with a vertex in the TPC, so the FV count is complete even though the frames hold only
+    ~27% of the generated events (the dirt filter drops the rest).
+    """
+    nu = load_dfs(file, ['mcnu'], n_max_concat=get_n_split(file))['mcnu']
+    pos = nu['position']
+    ok = in_fv(pos['x'], pos['y'], pos['z']).to_numpy() & (nu['iscc'].to_numpy(float).ravel() == 1) & (nu['genie_mode'].to_numpy(float).ravel() == 3)
+    return int(ok.sum())
+
+
+def load_cccoh_enriched(file: str, **kwargs):
+    """Load the CCCOH-enriched BNB frame (same layout as :func:`load_mc`) and keep only its CCCOH-in-FV slices.
+
+    The other slices (cosmics, neutrino vertices outside the FV) are not representative: this sample generates only CC coherent
+    neutrinos in and around the TPC. Returns ``(df, n_gen)`` with ``n_gen = count_gen_cccoh(file)``; its POT is not used (it is not
+    trusted): the caller weights it by ``n_gen`` against the BNB MC (see the CCCOH section of ``hnl_mupi_mc_data_hnl.ipynb``).
+    The frame must hold each event once (the 2026-12-05 frame has the second copy of subrun 359 removed, see config).
+    """
+    df, _, _ = load_mc(file, **kwargs)
+    return df[df['signal'].to_numpy().ravel() == signal_dict['CCCOH']], count_gen_cccoh(file)
