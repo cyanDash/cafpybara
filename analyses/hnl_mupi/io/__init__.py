@@ -3,3 +3,4 @@ from . import config
 from . import detvar
 from .loaders import *
 from .survivors import *
+from .cache import *
