@@ -69,3 +69,11 @@ def test_sensitivity_table_survives_a_fit_that_cannot_converge():
         warnings.simplefilter("ignore")
         tab = ana.sensitivity_table({"mcbnb": bkg, 300: sig})
     assert len(tab) == 2 and set(tab["mc_stat"]) == {True, False}
+
+
+def test_cl_changes_the_limit():
+    sig = {"counts": [5.0, 3.0], "total_err": [0.3, 0.2]}
+    bkg = {"counts": [2.0, 4.0], "total_err": [0.4, 0.5]}
+    lim95 = ana.upper_limit_mu(sig, bkg, cl=0.95)["median"]
+    lim90 = ana.upper_limit_mu(sig, bkg, cl=0.90)["median"]
+    assert 0.7 < lim90 / lim95 < 0.95

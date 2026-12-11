@@ -237,8 +237,10 @@ def upper_limit_mu(sig: dict, bkg: dict, cl: float = 0.95, mc_stat: bool = True,
     for _ in range(4):
         scaled = {"counts": list(s * k), "stat_err": list(err(sig) * k)}
         model, data = _model(scaled, {"counts": list(b), "stat_err": list(np.where(empty, floor, err(bkg)))}, mc_stat, modes)
-        _, exp = pyhf.infer.intervals.upper_limits.upper_limit(
-            data, model, scan=None, level=1 - cl, test_stat="qtilde")
+        # toms748_scan, not upper_limit(scan=None): pyhf 0.7.6 drops `level` there, so every cl came out as 95%
+        lo, hi = model.config.suggested_bounds()[model.config.poi_index]
+        _, exp = pyhf.infer.intervals.upper_limits.toms748_scan(
+            data, model, lo, hi, level=1 - cl, test_stat="qtilde")
         exp = np.asarray(exp, float)                    # -2, -1, 0, +1, +2 sigma
         if 0.05 < exp[2] < 5:
             return {"median": exp[2] * k, "minus1": exp[1] * k, "plus1": exp[3] * k}
