@@ -12,7 +12,7 @@ def frame(rows):
     out = []
     for r in rows:
         d = {}
-        for g, (pdg, p, dirn) in zip(("long1", "long2"), r):
+        for g, (pdg, p, dirn) in zip(("long1_mip", "long2_mip"), r):
             m = M_MUON if pdg == 13 else M_PION
             dirn = np.asarray(dirn, float) / np.linalg.norm(dirn)
             d.update({f"{g}.trk.truth.p.pdg": pdg, f"{g}.trk.truth.p.startE": np.sqrt(p ** 2 + m ** 2),

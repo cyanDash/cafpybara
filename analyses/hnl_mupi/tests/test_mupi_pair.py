@@ -10,8 +10,8 @@ from cafpybara.analyses.hnl_mupi.pid import mupi_pair as mp
 def pair_frame(rows):
     """``rows``: per slice, {(group, path...): value}; missing fields get defaults."""
     base = {}
-    for g, z in (("long1", 1.0), ("long2", 0.0)):
-        base.update({f"{g}.trk.len": 100.0 if g == "long1" else 50.0, f"{g}.trk.dir.x": 0.0, f"{g}.trk.dir.y": 0.0,
+    for g, z in (("long1_mip", 1.0), ("long2_mip", 0.0)):
+        base.update({f"{g}.trk.len": 100.0 if g == "long1_mip" else 50.0, f"{g}.trk.dir.x": 0.0, f"{g}.trk.dir.y": 0.0,
                      f"{g}.trk.dir.z": 1.0, f"{g}.trk_contained": 1.0, f"{g}.bdt.mupi": -999.0, f"{g}.bdt.proton": -999.0,
                      f"{g}.trk.rangeP.p_muon": 0.30, f"{g}.trk.rangeP.p_pion": 0.32,
                      f"{g}.trk.mcsP.fwdP_muon": 0.40, f"{g}.trk.mcsP.fwdP_pion": 0.42})
@@ -25,8 +25,8 @@ def get(df, k):
 
 
 def test_higher_score_is_the_muon_when_both_tracks_are_scored_and_contained():
-    df = mp.assign_mupi(pair_frame([{"long1.bdt.mupi": -1.0, "long2.bdt.mupi": 2.0},
-                                    {"long1.bdt.mupi": 3.0, "long2.bdt.mupi": 2.0}]))
+    df = mp.assign_mupi(pair_frame([{"long1_mip.bdt.mupi": -1.0, "long2_mip.bdt.mupi": 2.0},
+                                    {"long1_mip.bdt.mupi": 3.0, "long2_mip.bdt.mupi": 2.0}]))
     assert list(get(df, "case")) == [2, 2]
     assert list(get(df, "swap")) == [1, 0]
     assert list(get(df, "mu_len")) == [50.0, 100.0]
@@ -37,8 +37,8 @@ def test_higher_score_is_the_muon_when_both_tracks_are_scored_and_contained():
 
 def test_uncontained_or_single_score_falls_back_to_length_and_mcs():
     df = mp.assign_mupi(pair_frame([
-        {"long1.bdt.mupi": -1.0, "long2.bdt.mupi": 2.0, "long2.trk_contained": 0.0},   # side-exit score: not trusted
-        {"long2.bdt.mupi": 2.0},                                                         # one scored
+        {"long1_mip.bdt.mupi": -1.0, "long2_mip.bdt.mupi": 2.0, "long2_mip.trk_contained": 0.0},   # side-exit score: not trusted
+        {"long2_mip.bdt.mupi": 2.0},                                                         # one scored
         {},                                                                              # none scored
     ]))
     assert list(get(df, "case")) == [1, 1, 0]
@@ -49,17 +49,17 @@ def test_uncontained_or_single_score_falls_back_to_length_and_mcs():
 
 
 def test_tle_momentum_replaces_range_when_cached():
-    df = mp.assign_mupi(pair_frame([{"long1.bdt.mupi": 1.0, "long2.bdt.mupi": -1.0,
-                                     "long2.tle.p_pion": 0.55, "long1.tle.p_muon": -1.0}]))
+    df = mp.assign_mupi(pair_frame([{"long1_mip.bdt.mupi": 1.0, "long2_mip.bdt.mupi": -1.0,
+                                     "long2_mip.tle.p_pion": 0.55, "long1_mip.tle.p_muon": -1.0}]))
     assert get(df, "pi_p")[0] == 0.55          # TLE value used
     assert get(df, "mu_p")[0] == 0.30          # no TLE value (-1): range
 
 
 def test_pair_kinematics_of_back_to_back_and_collinear_tracks():
     # muon along +x, pion along -x, equal momenta: pT = 0, mass = E_mu + E_pi, opening angle 180 deg
-    df = mp.assign_mupi(pair_frame([{"long1.trk.dir.z": 0.0, "long1.trk.dir.x": 1.0,
-                                     "long2.trk.dir.z": 0.0, "long2.trk.dir.x": -1.0,
-                                     "long1.trk.mcsP.fwdP_muon": 0.2, "long2.trk.mcsP.fwdP_pion": 0.2}]))
+    df = mp.assign_mupi(pair_frame([{"long1_mip.trk.dir.z": 0.0, "long1_mip.trk.dir.x": 1.0,
+                                     "long2_mip.trk.dir.z": 0.0, "long2_mip.trk.dir.x": -1.0,
+                                     "long1_mip.trk.mcsP.fwdP_muon": 0.2, "long2_mip.trk.mcsP.fwdP_pion": 0.2}]))
     e = np.sqrt(0.04 + mp.M_MUON ** 2) + np.sqrt(0.04 + mp.M_PION ** 2)
     assert get(df, "pt")[0] == pytest.approx(0.0, abs=1e-12)
     assert get(df, "mass")[0] == pytest.approx(e)
@@ -85,6 +85,14 @@ def test_pair_kinematics_function_matches_assign_mupi_and_known_cases():
     f = mp.pair_kinematics(p_mu, p_pi, d_mu, d_pi, m_mu=mp.M_PION, m_pi=mp.M_MUON)
     assert not np.allclose(f["mass"], k["mass"]) and np.allclose(f["pt"], k["pt"])
     # the slice frame gives the same numbers
-    df = mp.assign_mupi(pair_frame([{"long1.bdt.mupi": 3.0, "long2.bdt.mupi": 2.0}]))
+    df = mp.assign_mupi(pair_frame([{"long1_mip.bdt.mupi": 3.0, "long2_mip.bdt.mupi": 2.0}]))
     kk = mp.pair_kinematics(np.array([0.30]), np.array([0.32]), np.array([[0, 0, 1.0]]), np.array([[0, 0, 1.0]]))
     assert np.allclose(get(df, "t"), kk["t"]) and np.allclose(get(df, "mass"), kk["mass"]) and np.allclose(get(df, "pt"), kk["pt"])
+
+
+def test_a_frame_without_the_mip_pair_assigns_long1_long2():
+    df = pair_frame([{}])
+    df.columns = pd.MultiIndex.from_tuples([(c[0].replace("_mip", ""), *c[1:]) for c in df.columns])
+    out = mp.assign_mupi(df)
+    assert get(out, "case")[0] == 0 and get(out, "mu_len")[0] == 100.0      # long1 = muon
+    np.testing.assert_allclose(get(out, "mu_p"), 0.40)

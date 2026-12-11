@@ -28,11 +28,11 @@ def test_neutrino_pfp_is_never_a_daughter():
 
 def test_mip_needs_length_and_chi2_cuts_and_valid_pid():
     c = counts({},                                           # MIP
-               {"pfp.trk.len": 8.0},                         # good but not > 10 cm
+               {"pfp.trk.len": 8.0},                         # neither good nor MIP: not > 10 cm
                {"pfp.trk.chi2pid.I2.chi2_muon": 25.0},       # chi2_mu >= 20
                {"pfp.trk.chi2pid.I2.chi2_proton": 50.0},     # chi2_p <= 85
                {"pfp.trk.chi2pid.I2.pid_ndof": 0})           # no valid PID
-    assert (c.n_good, c.n_mip) == (5, 1)
+    assert (c.n_good, c.n_mip) == (4, 1)
 
 
 def test_primary_shower_veto_counts_only_daughter_showers_above_threshold():

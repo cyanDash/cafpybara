@@ -86,15 +86,15 @@ def track_like(df: pd.DataFrame) -> pd.Series:
 # :func:`pfp_selection` through a ``functools.partial`` preprocess function.
 PFP_CUTS = dict(
     trk_score=0.5,          # track-like: trackScore > this
-    min_len=3.0,            # good track: length > this
-    max_dist_vtx=10.0,      # good track: start-to-reco-vertex distance < this
+    min_len=10.0,           # good track: length > this
+    max_dist_vtx=15.0,      # good track: start-to-reco-vertex distance < this
     mip_min_len=10.0,       # MIP track: length > this ...
     mip_chi2mu_max=20.0,    # ... chi2_mu (per point, collection plane) < this ...
     mip_chi2p_min=85.0,     # ... and chi2_p > this
     shw_score=0.5,          # primary shower: 0 < trackScore < this ...
     shw_min_energy=0.055,   # ... and energy > this (lower-energy ones may be Michels)
     shw_max_dist_vtx=50.0,  # ... and start-to-reco-vertex distance < this
-    contain_margin=5.0,     # contained: start and end this far inside the TPC
+    contain_margin=2.0,     # contained: start and end this far inside the TPC
     michel_score=0.6,       # Michel-like: a MIP track with trackScore < this ...
     michel_max_len=25.0,    # ... MIP track shorter than this [cm], with no daughters
                               # ... and no daughter PFPs
@@ -305,7 +305,8 @@ def _pfp_overrides(thresholds):
 
 
 def collapse_pfp(df: pd.DataFrame, thresholds: dict | None = None, workers: int | None = None) -> pd.DataFrame:
-    """One row per slice, with ``n_trk``, the PFP-selection counts and the ``long1``/``long2`` track groups.
+    """One row per slice, with ``n_trk``, the PFP-selection counts, the ``long1``/``long2`` track groups and the MIP pair
+    ``long1_mip``/``long2_mip`` (:func:`add_mip_pair` at the same thresholds; the pair of the mu/pi assignment).
 
     ``thresholds`` overrides :data:`PFP_CUTS` (see ``thresholds.read_thresholds``).
     ``workers``: processes, on blocks of whole events; same rows in the same order for any value (``None``: the
@@ -327,7 +328,8 @@ def _collapse_events(df: pd.DataFrame, thresholds: dict | None) -> pd.DataFrame:
     long1 = _rank_group(srt[first], 'long1')
     long2 = _rank_group(rest[~_slice_index(rest.index).duplicated()], 'long2')
 
-    sel = pfp_selection(df, **_pfp_overrides(thresholds))
+    feat = pfp_features(df)
+    sel = pfp_counts(feat, **_pfp_overrides(thresholds))
     slc_levels = [i for i in range(df.index.nlevels) if i != PFP_LEVEL]
     slc = df.drop(columns='pfp', level=0).groupby(level=slc_levels).head(1)
     slc.index = _slice_index(slc.index)
@@ -339,7 +341,7 @@ def _collapse_events(df: pd.DataFrame, thresholds: dict | None) -> pd.DataFrame:
     for g in ('long1', 'long2'):
         out = _add_track_derived(out, g)
     out = add_reco_t(out, {**PFP_CUTS, **_pfp_overrides(thresholds)}['contain_margin'])
-    return out
+    return add_mip_pair(out, candidate_tracks(df, feat), feat, **_pfp_overrides(thresholds))
 
 
 def candidate_tracks(df: pd.DataFrame, feat: pd.DataFrame) -> pd.DataFrame:

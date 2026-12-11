@@ -75,3 +75,11 @@ def test_a_loader_opens_its_file_once(tmp_path, monkeypatch):
     assert not io._OPEN
     loader(f)
     assert len(opened) == 2
+
+
+def test_collapse_adds_the_mip_pair():
+    f = frame({0: [{"pfp.trk.len": 90.0, "pfp.trk.chi2pid.I2.chi2_muon": 50.0}, {"pfp.trk.len": 60.0},
+                   {"pfp.trk.len": 40.0}, neutrino_pfp(9)]})
+    out = collapse_pfp(f, workers=1)
+    length = lambda g: out[(g, "trk", "len", "", "", "")].iloc[0]
+    assert (length("long1"), length("long1_mip"), length("long2_mip")) == (90.0, 60.0, 40.0)

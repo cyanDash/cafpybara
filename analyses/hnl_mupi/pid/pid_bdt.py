@@ -183,7 +183,7 @@ def pidfeat_source(path: str, stream: bool = False) -> str:
     return path
 
 
-def attach_pidfeat_tables(df: pd.DataFrame, tables, base_file: str | None = None, stream: bool = False, groups=("long1", "long2")) -> pd.DataFrame:
+def attach_pidfeat_tables(df: pd.DataFrame, tables, base_file: str | None = None, stream: bool = False, groups=None) -> pd.DataFrame:
     """Attach separately stored ``pidfeat`` tables (a list of ``hnl_pidfeat`` .df paths, concatenated) to the slice frame ``df``, then add the BDT scores.
 
     Event keys: ``run, subrun, evt`` (columns of ``df``; BNB, data) when ``base_file`` is None; for the HNL frames (merged with ``--fix-subrun``,
@@ -191,6 +191,8 @@ def attach_pidfeat_tables(df: pd.DataFrame, tables, base_file: str | None = None
     files over xrootd (:func:`pidfeat_source`). Tracks the tables do not cover keep NaN features and a -999 BDT score; the covered
     fraction is printed by :func:`attach_pidfeat`.
     """
+    if groups is None:          # every track group the frame has
+        groups = tuple(g for g in ("long1", "long2", "long1_mip", "long2_mip") if (g, "tindex", "", "", "", "") in df.columns)
     if base_file is None:
         keys, base_hdr = ("run", "subrun", "evt"), None
     else:

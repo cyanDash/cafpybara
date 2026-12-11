@@ -41,6 +41,7 @@ def main(argv=None):
 
     import cafpybara.analyses.hnl_mupi as ana
     from cafpybara.analyses.hnl_mupi.pid import tle_attach, tle_energy
+    from cafpybara.analyses.hnl_mupi.pid.mupi_pair import pair_of
     a.out.mkdir(parents=True, exist_ok=True)
     build = a.build_dir or a.out / "tle_build"
     tle_energy.build(build, python=sys.executable)
@@ -64,7 +65,8 @@ def main(argv=None):
         print(f"[{name}] {len(df)} slices after bdt_preselection (POT {pot:.3e}, {time.time() - t0:.0f} s)", flush=True)
         t0 = time.time()
         tle_attach.run_tle(df, hits, build, cache=cache, workers=a.workers, use_data=(kind == "data"))
-        both = df[("long1", "tle", "p_muon", "", "", "")].notna() | df[("long2", "tle", "p_pion", "", "", "")].notna()
+        g1, g2 = pair_of(df)
+        both = df[(g1, "tle", "p_muon", "", "", "")].notna() | df[(g2, "tle", "p_pion", "", "", "")].notna()
         print(f"[{name}] slices with a TLE value {int(both.sum())}, {time.time() - t0:.0f} s", flush=True)
         del df
         print(f"[{name}] cache {cache}", flush=True)

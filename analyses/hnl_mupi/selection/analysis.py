@@ -135,7 +135,7 @@ DEFAULT_CUTS = [
 # per-slice PFP counts of ``preprocess.pfp_counts`` (thresholds: ``preprocess.PFP_CUTS``,
 # saved with the interval below in ``thresholds.txt``; see ``thresholds`` and ``tuning``).
 # Not yet implemented: the muon/pion separation and the exactly-one-pion veto.
-OPEN_ANGLE_MAX = 150.0   # [deg]
+OPEN_ANGLE_MAX = 40.0    # [deg]
 
 
 def track_cuts(open_angle_max: float = OPEN_ANGLE_MAX, containment_last: bool = False) -> list:

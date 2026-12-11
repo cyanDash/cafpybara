@@ -50,14 +50,14 @@ def test_transverse_momentum_enters_t():
 
 
 def test_uncontained_track_uses_mcs_contained_uses_range():
-    exits = {"pfp.trk.len": 80.0, "pfp.trk.end.x": 197.0,          # 3 cm from the x face: < 5 cm margin
+    exits = {"pfp.trk.len": 80.0, "pfp.trk.end.x": 199.0,          # 1 cm from the x face: < 2 cm margin
              "pfp.trk.rangeP.p_muon": 0.30, "pfp.trk.mcsP.fwdP_muon": 0.70}
     stops = {"pfp.trk.len": 30.0, "pfp.trk.rangeP.p_pion": 0.20, "pfp.trk.mcsP.fwdP_pion": 0.60}
     r = slice_row(exits, stops)
     assert (r[col("long1.trk_contained")], r[col("long2.trk_contained")]) == (0.0, 1.0)
     assert (r[col("long1.p_reco")], r[col("long2.p_reco")]) == (pytest.approx(0.70), pytest.approx(0.20))
-    # the margin follows the thresholds: with a 2 cm margin the same track counts as contained
-    r2 = slice_row(exits, stops, contain_margin=2.0)
+    # the margin follows the thresholds: with a 0.5 cm margin the same track counts as contained
+    r2 = slice_row(exits, stops, contain_margin=0.5)
     assert r2[col("long1.p_reco")] == pytest.approx(0.30)
 
 
@@ -69,7 +69,7 @@ def test_high_yz_end_is_uncontained():
 
 
 def test_failed_mcs_fit_or_single_track_gives_nan():
-    bad = {"pfp.trk.len": 80.0, "pfp.trk.end.x": 197.0, "pfp.trk.mcsP.fwdP_muon": -1.0}
+    bad = {"pfp.trk.len": 80.0, "pfp.trk.end.x": 199.0, "pfp.trk.mcsP.fwdP_muon": -1.0}
     assert np.isnan(slice_row(bad, {"pfp.trk.len": 30.0})[col("reco_t")])
     r = slice_row({"pfp.trk.len": 80.0})
     assert np.isnan(r[col("reco_t")]) and np.isnan(r[col("long2.trk_contained")])
