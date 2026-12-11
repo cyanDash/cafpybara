@@ -11,7 +11,8 @@ scaled by the kept fraction of header events, which is only approximate: use
 it for layout, not for numbers.
 
 Every loader opens its file once (a ``root://`` URL is downloaded once) and takes ``workers``: processes for the
-PFP collapse (``None``: 8 on JupyterHub/EAF, 1 elsewhere; see :mod:`cafpybara.core.parallel`).
+PID scoring and PFP collapse. ``None``: on JupyterHub/EAF 8 for :func:`load_mc` (BNB) and 2 for the smaller samples
+(:func:`load_mchnl`, :func:`load_data`, :func:`load_cccoh_enriched`), 1 elsewhere; see :mod:`cafpybara.core.parallel`.
 
 ``load_mchnl`` pre-fills :func:`cafpybara.core.io.load_mevprtl` (as hnlpi0
 does) and returns ``(df, pot, info)`` with ``info = {'simU', 'hnlM'}``. Core
@@ -22,11 +23,14 @@ expected number of slices at ``pot_target`` and ``info['simU']``.
 """
 from __future__ import annotations
 
+from functools import wraps
+
 import numpy as np
 import pandas as pd
 
 from ....core.io import (load_mc as _core_load_mc, load_data as _core_load_data,
                         load_mevprtl as _core_load_mevprtl, load_dfs, get_n_split, single_open)
+from ....core.parallel import small_sample_workers
 from ....core.selection import select
 from ....core import timing_calibration as tc
 from ....core.preprocess import is_fix_applied
@@ -125,6 +129,14 @@ def _load(file, preprocess_fn, define_signal_fn, cuts, max_events, **kwargs):
     return df, pot * frac, ngen * frac
 
 
+def _small_sample(loader):
+    """Loader decorator, outside :func:`single_open`: ``workers=None`` means :func:`small_sample_workers`."""
+    @wraps(loader)
+    def wrapped(file, *args, workers: int | None = None, **kwargs):
+        return loader(file, *args, workers=small_sample_workers() if workers is None else workers, **kwargs)
+    return wrapped
+
+
 @single_open
 def load_mc(file: str, cuts=None, max_events: int | None = None,
             preprocess_fn=preprocess_mcbnb, define_signal_fn=define_signal, pidfeat: bool | None = None, **kwargs):
@@ -143,6 +155,7 @@ def load_mc(file: str, cuts=None, max_events: int | None = None,
     return df, pot, ngen
 
 
+@_small_sample
 @single_open
 def load_mchnl(file: str, cuts=None, max_events: int | None = None,
                preprocess_fn=preprocess_mchnl, define_signal_fn=define_signal_hnl, pidfeat: bool | None = None, **kwargs):
@@ -166,6 +179,7 @@ def load_mchnl(file: str, cuts=None, max_events: int | None = None,
     return df, pot * _kept_fraction(file, max_events, last_kept), info
 
 
+@_small_sample
 @single_open
 def load_data(file: str, onbeam: bool = True, cuts=None, preprocess_fn=None, spill_quality: bool = True,
               pidfeat: bool | None = None, **kwargs):
@@ -210,6 +224,7 @@ def count_gen_cccoh(file: str) -> int:
     return int(ok.sum())
 
 
+@_small_sample
 @single_open
 def load_cccoh_enriched(file: str, **kwargs):
     """Load the CCCOH-enriched BNB frame (same layout as :func:`load_mc`) and keep only its CCCOH-in-FV slices.

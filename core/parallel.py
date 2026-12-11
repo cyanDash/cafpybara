@@ -14,9 +14,10 @@ from contextlib import contextmanager
 import numpy as np
 import pandas as pd
 
-__all__ = ['default_workers', 'current_workers', 'use_workers', 'event_blocks', 'map_event_blocks', 'map_row_blocks']
+__all__ = ['default_workers', 'small_sample_workers', 'current_workers', 'use_workers', 'event_blocks', 'map_event_blocks', 'map_row_blocks']
 
 EAF_WORKERS = 8
+SMALL_SAMPLE_WORKERS = 2    # for frames much smaller than BNB, which gain little from more
 _workers = None          # set by use_workers
 _job = None              # (fn, df), inherited by the forked workers so the input is not pickled
 
@@ -29,6 +30,13 @@ def default_workers() -> int:
     if 'JUPYTERHUB_USER' in os.environ:
         return min(EAF_WORKERS, len(os.sched_getaffinity(0)))
     return 1
+
+
+def small_sample_workers() -> int:
+    """``CAFPYBARA_WORKERS`` if set; else :func:`default_workers`, at most ``SMALL_SAMPLE_WORKERS``."""
+    if os.environ.get('CAFPYBARA_WORKERS'):
+        return default_workers()
+    return min(SMALL_SAMPLE_WORKERS, default_workers())
 
 
 def current_workers() -> int:

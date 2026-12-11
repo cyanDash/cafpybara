@@ -83,3 +83,17 @@ def test_collapse_adds_the_mip_pair():
     out = collapse_pfp(f, workers=1)
     length = lambda g: out[(g, "trk", "len", "", "", "")].iloc[0]
     assert (length("long1"), length("long1_mip"), length("long2_mip")) == (90.0, 60.0, 40.0)
+
+
+def test_small_samples_use_two_workers_bnb_the_default(monkeypatch):
+    from cafpybara.analyses.hnl_mupi.io import loaders
+    monkeypatch.delenv("CAFPYBARA_WORKERS", raising=False)
+    monkeypatch.setenv("JUPYTERHUB_USER", "someone")
+    monkeypatch.setattr(parallel.os, "sched_getaffinity", lambda _: set(range(16)))
+    seen = lambda file, **kw: parallel.current_workers()
+    small, bnb = loaders._small_sample(io.single_open(seen)), io.single_open(seen)
+    monkeypatch.setattr(io, "_new_store", lambda file, mode: __import__("unittest.mock").mock.MagicMock())
+    assert (small("f"), bnb("f")) == (2, 8)
+    assert small("f", workers=5) == 5
+    monkeypatch.setenv("CAFPYBARA_WORKERS", "4")
+    assert (small("f"), bnb("f")) == (4, 4)
