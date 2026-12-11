@@ -72,3 +72,22 @@ def test_pfp_scores_follow_every_track_group(tmp_path):
         score = base[(g, "bdt", "mupi", "", "", "")].to_numpy()
         assert np.isfinite(score).all()
         assert (score[np.isnan(nhit(g))] == -999.0).all()
+
+
+def test_proton_scores_are_cached_and_the_frame_read_only_for_new_rows(tmp_path, monkeypatch):
+    import contextlib
+    from cafpybara.analyses.hnl_mupi.pid import pid_bdt
+
+    ix = pd.MultiIndex.from_tuples([(0, 0, 0, 0), (0, 0, 0, 1), (0, 1, 0, 0)])
+    reads = []
+
+    def table(file, models):
+        reads.append(file)
+        return pd.DataFrame({("pfp", "bdt", "proton", "", "", ""): [2.0, -3.0]}, index=ix[:2])
+    monkeypatch.setattr(pid_bdt, "pfp_pid_table", table)
+    monkeypatch.setattr(pid_bdt, "open_store", lambda f: contextlib.nullcontext())
+    args = ("/some/frame.df", lambda: "url", tmp_path / "p.pkl")
+    assert pid_bdt.update_proton_scores(ix, *args).tolist() == [2.0, -3.0, -999.0]
+    assert pid_bdt.update_proton_scores(ix[1:], *args).tolist() == [-3.0, -999.0] and reads == ["url"]
+    pid_bdt.update_proton_scores(ix, "/other/frame.df", *args[1:])
+    assert len(reads) == 2

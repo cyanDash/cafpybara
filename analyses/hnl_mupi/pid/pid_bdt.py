@@ -14,10 +14,10 @@ from functools import partial
 import numpy as np
 import pandas as pd
 
-from ....core.io import load_dfs, get_n_split
+from ....core.io import load_dfs, get_n_split, open_store
 from ....core.parallel import map_row_blocks
 
-__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'attach_pidfeat_tables', 'pidfeat_source', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores', 'pfp_pid_table', 'attach_pfp_pid']
+__all__ = ['has_pidfeat', 'attach_pidfeat_file', 'attach_pidfeat_tables', 'pidfeat_source', 'MODEL_DIR', 'MODELS', 'MUPI_INPUTS', 'PROTON_INPUTS', 'load_model', 'bdt_score', 'load_pidfeat', 'attach_pidfeat', 'add_bdt_scores', 'pfp_pid_table', 'attach_pfp_pid', 'update_proton_scores']
 
 MODEL_DIR = Path(__file__).with_name("models")
 MODELS = {"mupi": "bdtg_model_muon_pion_recalo.pkl",
@@ -156,6 +156,30 @@ def attach_pfp_pid(df: pd.DataFrame, table: pd.DataFrame) -> pd.DataFrame:
         df[col] = values
     print(f"pidfeat: {int(found.sum())} PFP rows of {len(df)} have features ({len(table)} in the table)")
     return df
+
+
+def update_proton_scores(index: pd.MultiIndex, path: str, source, cache) -> pd.Series:
+    """Proton BDT score (high = muon/pion-like; -999 = no score) of the PFP rows ``index`` = ``(__ntuple, entry, slc, pfp)``
+    of the frame ``path``, kept in the pickle ``cache``.
+
+    ``source()`` gives what to open for ``path`` (itself or its URL); it is called, and the frame read, only when the
+    cache is of another frame or lacks rows.
+    """
+    cache = Path(cache)
+    old = pd.read_pickle(cache) if cache.exists() else None
+    if old is not None and old["path"] == str(path) and index.isin(old["score"].index).all():
+        print(f"proton BDT {cache.name}: {len(index)} PFPs cached")
+        return old["score"].reindex(index)
+    file = source()
+    with open_store(file):
+        table = pfp_pid_table(file, models=("proton",))
+    score = table[_pfp_col("bdt", "proton")].reindex(index).fillna(-999.0)      # not in the table (not track-like there): no score
+    print(f"proton BDT {cache.name}: {len(index)} PFPs scored, {int((score == -999.0).sum())} without a score")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_suffix(".tmp")
+    pd.to_pickle({"path": str(path), "score": score}, tmp)
+    tmp.replace(cache)
+    return score
 
 
 def attach_pidfeat_file(df: pd.DataFrame, file: str, groups=("long1", "long2")) -> pd.DataFrame:

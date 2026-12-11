@@ -203,6 +203,7 @@ CUT_SHORT_LABELS = {
     "crlongtrkdiry": "CR long-track dir. y",
     "trk_quality": "Good tracks",
     "mip": "MIP tracks",
+    "proton_bdt": "Proton BDT",
     "no_shower": "Shower veto",
     "open_angle": "Opening angle",
     "no_cathode": "Cathode crossing",
